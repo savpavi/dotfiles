@@ -42,7 +42,7 @@ SPAWN = [  # komutta geçen parça -> açıklama (ilk eşleşen)
     ("call lock", "Ekranı kilitle"), ("toggle power", "Güç menüsü"),
     ("toggle notif", "Bildirim merkezi"), ("toggle theme", "Tema paneli"),
     ("claude-desktop", "Claude Desktop"),
-    ("dolphin", "Dosya yöneticisi (Dolphin)"), ("vivaldi", "Tarayıcı (Vivaldi)"),
+    ("dolphin", "Dosya yöneticisi (Dolphin)"), ("brave", "Tarayıcı (Brave Origin)"),
     ("looking-glass", "Windows VM (Looking Glass)"), ("vm-camera", "Kamerayı VM'e ver / geri al"), ("spotify", "Spotify"), ("youtube-music", "YouTube Music"),
     ("Telegram", "Telegram"), ("discord", "Discord"), ("zed", "Zed editör"), ("obsidian", "Obsidian"),
     ("set-volume", "Ses seviyesi"), ("set-mute", "Sesi kapat/aç"),

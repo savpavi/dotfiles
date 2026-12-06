@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# dot-grab — açık Vivaldi sekmesini veya panodaki linki yt-dlp / gallery-dl ile indirir.
-# Kısayol: SUPER+SHIFT+D (Vivaldi odaktaysa sekme, değilse pano), SUPER+CTRL+D (her zaman pano).
+# dot-grab — açık Brave Origin sekmesini veya panodaki linki yt-dlp / gallery-dl ile indirir.
+# Kısayol: SUPER+SHIFT+D (Brave odaktaysa sekme, değilse pano), SUPER+CTRL+D (her zaman pano).
 # Video siteleri → yt-dlp (~/Downloads/yt-dlp), görsel/galeri siteleri → gallery-dl (~/Downloads/gallery-dl).
-# Bilinmeyen site önce yt-dlp, olmazsa gallery-dl, o da olmazsa sayfadaki doğrudan dosya linkleri (direct). Çerezler Vivaldi profilinden okunur (girişli içerik için; 06.12.2026'dan beri, önce Brave Origin).
+# Bilinmeyen site önce yt-dlp, olmazsa gallery-dl, o da olmazsa sayfadaki doğrudan dosya linkleri (direct). Çerezler Brave Origin profilinden okunur (girişli içerik için; 25.10.2026'dan beri, önce Zen).
 # Gerekli: yt-dlp ffmpeg gallery-dl (uv tool) wl-clipboard libnotify hyprctl. (11.10.2026)
 # Kullanım: dot-grab [--clip|--tab] [--force] [--playlist] [URL...]
 # Liste: spankbang liste kökü (…/<liste>/playlist/<ad>) kendiliğinden tüm liste olarak iner; listedeki tek video linki
@@ -10,8 +10,8 @@
 # Panoda (veya argümanda) birden fazla link varsa hepsi sırayla indirilir, sonda tek özet bildirimi. (19.11.2026)
 set -u -o pipefail
 
-BROWSER_CLASS="vivaldi-stable"
-BROWSER_PROFILE="$HOME/.config/vivaldi/Default"
+BROWSER_CLASS="brave-origin"
+BRAVE_PROFILE="$HOME/.config/BraveSoftware/Brave-Origin/Default"
 VIDEO_DIR="$HOME/Downloads/yt-dlp"
 GALLERY_DIR="$HOME/Downloads/gallery-dl"
 LOG_DIR="$HOME/.cache/dot-grab"
@@ -134,11 +134,11 @@ elif [ "$force" -eq 0 ] && ! single_post; then
     exit 2
 fi
 
-# Vivaldi çerezleri. Anahtar GNOME Keyring'de; otomatik anahtarlık seçimi dwl'de güvenilir değil
-# (Brave döneminde v11 çerezleri çözemiyordu), o yüzden +gnomekeyring açık yazılı. secretstorage gerekir:
+# Brave Origin çerezleri. Anahtar GNOME Keyring'de ("Brave Safe Storage"); Hyprland'de otomatik seçim yanlış
+# anahtarlığa düşüp v11 çerezleri çözemiyor, o yüzden +gnomekeyring açık yazılı. secretstorage gerekir:
 # uv tool install --force 'yt-dlp[default]' --with secretstorage (gallery-dl için de aynı). (25.10.2026)
 cookie_args=()
-[ -f "$BROWSER_PROFILE/Cookies" ] && cookie_args=(--cookies-from-browser "vivaldi+gnomekeyring:$BROWSER_PROFILE")
+[ -f "$BRAVE_PROFILE/Cookies" ] && cookie_args=(--cookies-from-browser "brave+gnomekeyring:$BRAVE_PROFILE")
 
 case "$host" in
     youtube.com|youtu.be|music.youtube.com|twitch.tv|*.twitch.tv|vimeo.com|dailymotion.com|tiktok.com|*.tiktok.com|kick.com|soundcloud.com|rumble.com|bilibili.com)
