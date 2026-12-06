@@ -24,13 +24,13 @@ run() {
 }
 say() { printf '\n== %s\n' "$*"; }
 
-# Resmî depodaki paketler. brave-origin-bin AUR'da; burada kurulmaz.
+# Resmî depodaki paketler (tarayıcı Vivaldi, extra deposunda).
 PKGS="wlroots0.20 scenefx wayland-protocols xorg-xwayland xorg-xrandr
 quickshell alacritty fuzzel dunst libnotify
 grim slurp satty wl-clipboard cliphist wtype wlopm
 xdg-desktop-portal-wlr xdg-desktop-portal-gtk polkit-kde-agent
 qt6ct playerctl jq networkmanager
-solaar kdeconnect dolphin
+solaar kdeconnect dolphin vivaldi
 ttf-jetbrains-mono-nerd inter-font"
 
 for step in $steps; do
@@ -100,5 +100,5 @@ done
 
 say "Bitti"
 echo "Çıkış yapıp SDDM'de oturum olarak \"dwl\" seç."
-echo "Elle kurulanlar: brave-origin-bin (AUR), waywallen (Flatpak, hareketli duvar)."
+echo "Elle kurulanlar: waywallen (Flatpak, hareketli duvar)."
 echo "Her temayı denemek için: tests/themes.sh"

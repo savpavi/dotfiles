@@ -2,8 +2,8 @@
 Type=Application
 Version=1.0
 Name=Gemini
-Exec=brave-origin --disable-features=TouchpadOverscrollHistoryNavigation,OverscrollHistoryNavigation "--app=https://gemini.google.com/app"
-Icon=brave-origin
+Exec=vivaldi-stable "--app=https://gemini.google.com/app"
+Icon=vivaldi
 Terminal=false
 Categories=Network;
 StartupNotify=true

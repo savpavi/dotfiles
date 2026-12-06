@@ -2,8 +2,8 @@
 Type=Application
 Version=1.0
 Name=Claude
-Exec=brave-origin --disable-features=TouchpadOverscrollHistoryNavigation,OverscrollHistoryNavigation "--app=https://claude.ai/"
-Icon=brave-origin
+Exec=vivaldi-stable "--app=https://claude.ai/"
+Icon=vivaldi
 Terminal=false
 Categories=Network;
 StartupNotify=true

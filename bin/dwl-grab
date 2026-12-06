@@ -17,7 +17,7 @@ if [ "$1" != "--clip" ]; then
 	appid=$(timeout 0.4 "$here/../bar/ipc/dwl-bar-ipc" 2>/dev/null |
 		sed -n 's/.*"active":1,.*"appid":"\([^"]*\)".*/\1/p' | tail -n 1)
 	case "$appid" in
-	*[Bb]rave* | *firefox* | *chromium* | *zen*)
+	*vivaldi* | *[Bb]rave* | *firefox* | *chromium* | *zen*)
 		old=$(wl-paste --no-newline 2>/dev/null)
 		sleep 0.4 # kısayolun tuşları bırakılsın, yoksa Ctrl+L'ye karışır
 		wtype -M ctrl -k l -m ctrl

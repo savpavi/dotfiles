@@ -56,6 +56,7 @@ static const Rule rules[] = {
 	{ "vesktop",               NULL,  1 << 3,  0,  "DP-3",  0 },
 	{ "spotify",               NULL,  1 << 1,  0,  "DP-1",  0 },
 	{ "th-ch.youtube-music",   NULL,  1 << 1,  0,  "DP-1",  0 },  /* Pear Desktop (YouTube Music) */
+	{ "=vivaldi-stable",       NULL,  1 << 0,  0,  "DP-1",  0 },  /* "=" tam eslesme: web app'ler haric */
 	{ "=brave-origin",         NULL,  1 << 0,  0,  "DP-1",  0 },  /* "=" tam eslesme: web app'ler (brave-origin-<site>-Default) haric */
 	{ "obsidian",              NULL,  1 << 4,  0,  "DP-3",  0 },
 	{ "mailcraft",             NULL,  1 << 4,  0,  "DP-1",  0 },
@@ -186,7 +187,7 @@ static const Key keys[] = {
 	{ WLR_MODIFIER_ALT,          XKB_KEY_space,       spawn,            {.v = menucmd} },
 	{ MODKEY,                    XKB_KEY_c,           killclient,       {0} },
 	{ MODKEY,                    XKB_KEY_e,           spawn,            SHCMD("dolphin") },
-	{ MODKEY,                    XKB_KEY_b,           focusorspawn,     APP("=brave-origin", "gtk-launch brave-origin") },
+	{ MODKEY,                    XKB_KEY_b,           focusorspawn,     APP("=vivaldi-stable", "gtk-launch vivaldi-stable") },
 	{ MODKEY,                    XKB_KEY_w,           spawn,            SHCMD("/home/savpavi/.local/bin/start-windows-looking-glass") },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_w,           spawn,            SHCMD("/home/savpavi/.local/bin/vm-camera") },
 	{ MODKEY,                    XKB_KEY_s,           focusorspawn,     APP("spotify", "spotify-launcher") },
