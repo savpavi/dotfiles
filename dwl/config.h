@@ -175,6 +175,9 @@ static const enum libinput_config_tap_button_map button_map = LIBINPUT_CONFIG_TA
 /* acik pencere varsa ona git, yoksa calistir: APP("app id parcasi", "komut") */
 #define APP(id, cmd) { .v = (const char*[]){ id, "/bin/sh", "-c", cmd, NULL } }
 
+/* derlemesiz kullanici tuslari: Super+Alt+tus -> bin/dwl-userkey, komutu ~/.config/dwl-userkey/keys.json'dan okur */
+#define USERKEY(KEY, name) { MODKEY|WLR_MODIFIER_ALT, XKB_KEY_##KEY, spawn, SHCMD("\"$DWL_HOME\"/bin/dwl-userkey " name) }
+
 /* commands */
 static const char *termcmd[] = { "alacritty", "--config-file", "/home/savpavi/.local/state/dwl-theme/alacritty.toml", NULL };
 static const char *menucmd[] = { "fuzzel", "--config=/home/savpavi/.local/state/dwl-theme/fuzzel.ini", NULL };
@@ -240,6 +243,15 @@ static const Key keys[] = {
 	{ 0, XKB_KEY_XF86AudioPause,       spawn, SHCMD("playerctl play-pause") },
 	{ 0, XKB_KEY_XF86AudioNext,        spawn, SHCMD("playerctl next") },
 	{ 0, XKB_KEY_XF86AudioPrev,        spawn, SHCMD("playerctl previous") },
+
+	/* kullanici tuslari (Super+Alt): bin/dwl-userkey */
+	USERKEY(a, "a"), USERKEY(b, "b"), USERKEY(c, "c"), USERKEY(d, "d"), USERKEY(e, "e"), USERKEY(f, "f"),
+	USERKEY(g, "g"), USERKEY(h, "h"), USERKEY(i, "i"), USERKEY(j, "j"), USERKEY(k, "k"), USERKEY(l, "l"),
+	USERKEY(m, "m"), USERKEY(n, "n"), USERKEY(o, "o"), USERKEY(p, "p"), USERKEY(q, "q"), USERKEY(r, "r"),
+	USERKEY(s, "s"), USERKEY(t, "t"), USERKEY(u, "u"), USERKEY(v, "v"), USERKEY(w, "w"), USERKEY(x, "x"),
+	USERKEY(y, "y"), USERKEY(z, "z"), USERKEY(0, "0"), USERKEY(1, "1"), USERKEY(2, "2"), USERKEY(3, "3"),
+	USERKEY(4, "4"), USERKEY(5, "5"), USERKEY(6, "6"), USERKEY(7, "7"), USERKEY(8, "8"), USERKEY(9, "9"),
+	USERKEY(ccedilla, "ç"), USERKEY(gbreve, "ğ"), USERKEY(idotless, "ı"), USERKEY(odiaeresis, "ö"), USERKEY(scedilla, "ş"), USERKEY(udiaeresis, "ü"),
 
 	TAGKEYS(                     XKB_KEY_1,           0),
 	TAGKEYS(                     XKB_KEY_2,           1),

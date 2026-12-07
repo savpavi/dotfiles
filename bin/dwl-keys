@@ -100,6 +100,12 @@ def rows():
             ("Super+Ctrl+1..9", "Tag'i görünüme ekle/çıkar"),
             ("Super+sol tık", "Pencereyi taşı"), ("Super+sağ tık", "Pencereyi boyutlandır"),
             ("Super+tekerlek", "Pencereler arasında gez")]
+    try:  # derlemesiz katman: ~/.config/dwl-userkey/keys.json
+        user = subprocess.run([str(ROOT / "bin/dwl-userkey"), "--list"], capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        user = ""
+    out += [tuple(l.split("\t", 1)) for l in user.splitlines() if "\t" in l]
+    out.append(("Super+Alt+tuş", "Kullanıcı tuşu (derlemesiz): dwl-userkey --path"))
     return out
 
 

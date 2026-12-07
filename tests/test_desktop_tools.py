@@ -8,6 +8,25 @@ BIN = Path(__file__).resolve().parents[1] / 'bin'
 
 class DesktopTools(unittest.TestCase):
 
+    def test_userkey_lists_runs_and_skips_bad_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp)/'dwl-userkey'; cfg.mkdir()
+            out = Path(tmp)/'ran'
+            (cfg/'keys.json').write_text('{"g": {"label": "Mail", "cmd": "touch %s"}, "ş": "true",'
+                                         ' "F1": "true", "x": {"cmd": ""}}' % out)
+            env = dict(os.environ, XDG_CONFIG_HOME=tmp, PATH='/usr/bin:/bin')
+            r = subprocess.run([str(BIN/'dwl-userkey'), '--list'], capture_output=True, text=True, env=env)
+            self.assertEqual(r.stdout, 'Super+Alt+G\tMail\nSuper+Alt+ş\ttrue\n')
+            r = subprocess.run([str(BIN/'dwl-userkey'), 'g'], env=env)
+            self.assertEqual(r.returncode, 0)
+            import time
+            for _ in range(50):
+                if out.exists(): break
+                time.sleep(0.05)
+            self.assertTrue(out.exists())
+            self.assertNotEqual(subprocess.run([str(BIN/'dwl-userkey'), 'x'], env=env, capture_output=True).returncode, 0)
+            self.assertEqual(subprocess.run([str(BIN/'dwl-userkey'), 'F1'], env=env, capture_output=True).returncode, 2)
+
     def _yakala(self, tmp, *args):
         env = dict(os.environ, DOT_YAKALA_DIR=tmp, DOT_YAKALA_NO_FETCH='1', PATH='/usr/bin:/bin')
         env.pop('WAYLAND_DISPLAY', None)

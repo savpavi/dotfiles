@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""dwl-userkey: derlemesiz kısayol katmanı (Super+Alt+harf/rakam).
+
+dwl/config.h, Super+Alt ile a–z, 0–9 ve ç ğ ı ö ş ü tuşlarını bir kez bu
+betiğe bağlar. Hangi tuşun ne yapacağı makineye özel bir dosyadan okunur, bu
+yüzden yeni kısayol için derleme ve yeniden giriş gerekmez:
+
+  ~/.config/dwl-userkey/keys.json
+  {
+    "g": {"label": "Gmail", "cmd": "gtk-launch webapp-gmail"},
+    "n": "alacritty -e nvim ~/notlar.md"
+  }
+
+  dwl-userkey KEY      tuşun komutunu çalıştır (boşsa bildirim)
+  dwl-userkey --list   dolu tuşlar: "Super+Alt+G<TAB>açıklama"
+  dwl-userkey --path   ayar dosyasının yolu
+"""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "dwl-userkey" / "keys.json"
+KEYS = list("abcdefghijklmnopqrstuvwxyz0123456789") + list("çğıöşü")
+
+
+def load():
+    if not CONFIG.is_file():
+        return {}, None
+    try:
+        data = json.loads(CONFIG.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return {}, f"{CONFIG} okunamadı: {e}"
+    if not isinstance(data, dict):
+        return {}, f"{CONFIG}: en üstte bir nesne olmalı"
+    out = {}
+    for key, val in data.items():
+        if key not in KEYS:
+            continue
+        if isinstance(val, str):
+            val = {"cmd": val}
+        if isinstance(val, dict) and isinstance(val.get("cmd"), str) and val["cmd"].strip():
+            out[key] = {"cmd": val["cmd"], "label": str(val.get("label") or val["cmd"])}
+    return out, None
+
+
+def notify(title, body=""):
+    subprocess.run(["notify-send", "-a", "dwl", title, body], check=False)
+
+
+def combo(key):
+    return "Super+Alt+" + (key.upper() if key.isascii() else key)
+
+
+def main(argv):
+    keys, err = load()
+    if argv == ["--path"]:
+        print(CONFIG)
+        return 0
+    if argv == ["--list"]:
+        for k in KEYS:
+            if k in keys:
+                print(f"{combo(k)}\t{keys[k]['label']}")
+        return 0
+    if len(argv) != 1 or argv[0] not in KEYS:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    if err:
+        notify("Kullanıcı tuşu", err)
+        return 1
+    key = argv[0]
+    if key not in keys:
+        notify(f"{combo(key)} boş", f"{CONFIG} dosyasına \"{key}\" ekle")
+        return 1
+    env = dict(os.environ)
+    local = str(Path.home() / ".local/bin")
+    if local not in env.get("PATH", "").split(":"):
+        env["PATH"] = f"{local}:{env.get('PATH', '')}"
+    subprocess.Popen(["/bin/sh", "-c", keys[key]["cmd"]], env=env, start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
