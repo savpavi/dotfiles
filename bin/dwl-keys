@@ -16,7 +16,7 @@ STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") /
 
 MODS = {"MODKEY": "Super", "WLR_MODIFIER_SHIFT": "Shift", "WLR_MODIFIER_CTRL": "Ctrl",
         "WLR_MODIFIER_ALT": "Alt", "WLR_MODIFIER_LOGO": "Super", "0": ""}
-KEYS = {"Return": "Enter", "space": "Space", "comma": ",", "period": ".", "Escape": "Esc",
+KEYS = {"Return": "Enter", "space": "Space", "comma": ",", "period": ".", "Escape": "Esc", "idotless": "ı",
         "Left": "←", "Right": "→", "Up": "↑", "Down": "↓",
         "XF86AudioRaiseVolume": "Ses+", "XF86AudioLowerVolume": "Ses-", "XF86AudioMute": "Sessiz",
         "XF86AudioPlay": "Oynat", "XF86AudioPause": "Duraklat",
@@ -36,7 +36,7 @@ SPAWN = [  # komutta geçen parça -> açıklama (ilk eşleşen)
     ("termcmd", "Terminal (Alacritty)"), ("menucmd", "Uygulama başlatıcı"),
     ("dwl-grab --clip", "İndir: panodaki link (yt-dlp / gallery-dl)"),
     ("dwl-grab", "İndir: tarayıcı sekmesi ya da panodaki link"),
-    ("dwl-theme pick", "Tema seç"), ("dwl-clip", "Pano geçmişi"), ("DigUp", "DigUp: dosyalarda içerikle ara"), ("dwl-keys", "Bu kısayol listesi"),
+    ("dwl-theme pick", "Tema seç"), ("dwl-clip", "Pano geçmişi"), ("DigUp", "DigUp: dosyalarda içerikle ara"), ("dwl-keys", "Bu kısayol listesi"), ("dot-yakala", "Yakala: notu ya da panodaki linki Inbox'a at"),
     ("dwl-shot region", "Ekran görüntüsü: alan"), ("dwl-shot edit", "Ekran görüntüsü: alan + düzenle"),
     ("dwl-shot screen", "Ekran görüntüsü: tüm ekran"),
     ("call lock", "Ekranı kilitle"), ("toggle power", "Güç menüsü"),

@@ -205,6 +205,8 @@ static const Key keys[] = {
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_space,       spawn,            SHCMD("WEBKIT_DISABLE_DMABUF_RENDERER=1 /home/savpavi/Applications/DigUp.AppImage --toggle") },
 	{ MODKEY,                    XKB_KEY_x,           spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-clip") },
 	{ MODKEY,                    XKB_KEY_k,           spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-keys") },
+	{ MODKEY,                    XKB_KEY_i,           spawn,            SHCMD("\"$DWL_HOME\"/bin/dot-yakala") },
+	{ MODKEY,                    XKB_KEY_idotless,    spawn,            SHCMD("\"$DWL_HOME\"/bin/dot-yakala") }, /* Turkish layout: the US I key gives ı */
 	{ MODKEY,                    XKB_KEY_l,           spawn,            SHCMD("quickshell ipc -p \"$DWL_HOME/bar\" call lock lock") },
 	{ MODKEY,                    XKB_KEY_Escape,      spawn,            SHCMD("quickshell ipc -p \"$DWL_HOME/bar\" call panel toggle power") },
 	{ MODKEY,                    XKB_KEY_n,           spawn,            SHCMD("quickshell ipc -p \"$DWL_HOME/bar\" call panel toggle notif") },

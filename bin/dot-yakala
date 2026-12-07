@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""dot-yakala: bir notu ya da linki tek tuşla Obsidian Inbox'ına yakalar.
+
+  dot-yakala              fuzzel'de not yaz; boş Enter panodakini yakalar
+  dot-yakala METİN…       fuzzel'siz yakala
+  dot-yakala --clipboard  panodakini doğrudan yakala
+
+Link ise sayfanın başlığı çekilir ve `type: referans` notu açılır; yanına yazılan
+metin "Neden Sakladım?" bölümüne gider. Düz metin `type: not` olur.
+
+Hedef klasör makineye özeldir ve repoda durmaz: DOT_YAKALA_DIR ya da
+~/.config/dot-yakala/dir (tek satır, mutlak yol).
+Parola yöneticisinin işaretlediği ya da gizli değere benzeyen pano içeriği yazılmaz.
+"""
+import datetime as dt
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+import unicodedata
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "dwl-theme"
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "dot-yakala"
+URL_RE = re.compile(r"^(https?://\S+)\s*(.*)$", re.S)
+SOURCES = [  # alan adı parçası -> (source, etiket)
+    (("youtube.com", "youtu.be"), "youtube", "kaynak/youtube"),
+    (("github.com",), "github", "kaynak/github"),
+    (("x.com", "twitter.com"), "x", "kaynak/x"),
+    (("reddit.com",), "reddit", "kaynak/reddit"),
+    (("instagram.com",), "instagram", "kaynak/instagram"),
+    (("linkedin.com",), "linkedin", "kaynak/linkedin"),
+    (("eksisozluk.com",), "eksi", "kaynak/eksi"),
+]
+TR = str.maketrans("ıİşŞğĞçÇöÖüÜ", "iIsSgGcCoOuU")
+
+
+def notify(title, body=""):
+    subprocess.run(["notify-send", "-a", "Yakala", title, body], check=False)
+
+
+def fail(msg):
+    notify("Yakalanamadı", msg)
+    print(f"dot-yakala: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def inbox_dir():
+    raw = os.environ.get("DOT_YAKALA_DIR")
+    if not raw and (CONFIG / "dir").is_file():
+        raw = (CONFIG / "dir").read_text().strip()
+    if not raw:
+        fail(f"hedef klasör ayarlı değil: DOT_YAKALA_DIR ya da {CONFIG / 'dir'}")
+    p = Path(os.path.expanduser(raw))
+    if not p.is_dir():
+        fail(f"klasör yok: {p}")
+    return p
+
+
+def looks_secret(text):
+    """Parola, token, TCKN ya da IBAN'a benzeyen tek parça içerik."""
+    t = text.strip()
+    if not t or "\n" in t or URL_RE.match(t):
+        return False
+    if re.fullmatch(r"\d{11}", t) or re.fullmatch(r"TR\d{2}[\d ]{20,30}", t.upper()):
+        return True
+    if re.match(r"(sk-|ghp_|gho_|github_pat_|xox[bp]-|AKIA|eyJ)", t):
+        return True
+    if " " in t or len(t) < 12:
+        return False
+    classes = sum(bool(re.search(p, t)) for p in (r"[a-z]", r"[A-Z]", r"\d", r"[^\w]"))
+    return classes >= 3
+
+
+def clipboard():
+    try:
+        types = subprocess.run(["wl-paste", "--list-types"], capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return "", False
+    if "x-kde-passwordManagerHint" in types:
+        return "", True
+    if not any(t.startswith("text/") or t in ("UTF8_STRING", "STRING", "TEXT") for t in types.split()):
+        return "", False
+    r = subprocess.run(["wl-paste", "--no-newline", "--type", "text"], capture_output=True, text=True, timeout=2)
+    text = r.stdout.strip()
+    return text, looks_secret(text)
+
+
+def ask(clip, secret):
+    if secret:
+        hint = "boş Enter: pano gizli görünüyor, alınmaz"
+    elif clip:
+        hint = "boş Enter = pano: " + " ".join(clip.split())[:60]
+    else:
+        hint = "not ya da link yaz"
+    cmd = ["fuzzel", "--dmenu", "--prompt-only", "yakala > ", "--width", "72", "--placeholder", hint]
+    if (STATE / "fuzzel.ini").is_file():
+        cmd.append(f"--config={STATE / 'fuzzel.ini'}")
+    r = subprocess.run(cmd, input="", capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(0)  # Esc
+    return r.stdout.strip()
+
+
+def fetch_title(url):
+    if os.environ.get("DOT_YAKALA_NO_FETCH"):
+        return ""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "tr,en"})
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            if "html" not in resp.headers.get("Content-Type", ""):
+                return ""
+            raw = resp.read(512 * 1024).decode(resp.headers.get_content_charset() or "utf-8", "replace")
+    except Exception:
+        return ""
+    for pat in (r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)',
+                r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:title', r"<title[^>]*>(.*?)</title>"):
+        m = re.search(pat, raw, re.I | re.S)
+        if m:
+            t = " ".join(html.unescape(m.group(1)).split())
+            t = re.sub(r"\s+[-|–]\s+YouTube$", "", t)
+            if t:
+                return t[:200]
+    return ""
+
+
+def slug(text):
+    t = unicodedata.normalize("NFKD", text.translate(TR)).encode("ascii", "ignore").decode()
+    t = re.sub(r'[\\/:*?"<>|#^\[\]{}`]', " ", t)
+    t = " ".join(t.split())[:50].rstrip(" .-")
+    return t or "Yakalama"
+
+
+def target(folder, day, kind, title):
+    base = f"{day} -- {kind} -- {slug(title)}"
+    p, n = folder / f"{base}.md", 2
+    while p.exists():
+        p, n = folder / f"{base} {n}.md", n + 1
+    return p
+
+
+def build(text, now):
+    day = now.strftime("%Y-%m-%d")
+    meta = {"date": day}
+    m = URL_RE.match(text)
+    if m and "\n" not in m.group(1):
+        url, why = m.group(1), m.group(2).strip()
+        host = urllib.parse.urlsplit(url).hostname or ""
+        source, tag = "article", "kaynak/makale"
+        for hosts, s, t in SOURCES:
+            if any(host == h or host.endswith("." + h) for h in hosts):
+                source, tag = s, t
+                break
+        title = fetch_title(url) or (host + urllib.parse.urlsplit(url).path).rstrip("/")
+        meta.update(type="referans", source=source, url=url, tags=["kaynak", tag], status="unread")
+        body = f"# {title}\n\n## Neden Sakladım?\n{why}\n\n## Özet\n\n"
+        kind = "Referans"
+    else:
+        title = text.splitlines()[0]
+        meta.update(type="not", tags=["not"], status="inbox")
+        body = f"# {title[:120]}\n\n{text}\n"
+        kind = "Not"
+    meta.update(captured=now.strftime("%Y-%m-%dT%H:%M"), via="dot-yakala")
+    order = ["type", "date", "source", "url", "tags", "status", "captured", "via"]
+    fm = "\n".join(f"{k}: {json.dumps(meta[k], ensure_ascii=False)}" for k in order if k in meta)
+    return day, kind, title, f"---\n{fm}\n---\n\n{body}"
+
+
+def main(argv):
+    folder = inbox_dir()
+    if argv[:1] == ["--clipboard"]:
+        text, secret = clipboard()
+    elif argv:
+        text, secret = " ".join(argv).strip(), False
+    else:
+        clip, secret = clipboard()
+        text = ask(clip, secret)
+        if text:
+            secret = False  # elle yazılan metin olduğu gibi kaydedilir
+        else:
+            text = clip
+    if secret:
+        fail("pano gizli değere benziyor, yazılmadı")
+    if not text:
+        fail("yakalanacak metin yok")
+    day, kind, title, content = build(text, dt.datetime.now())
+    p = target(folder, day, kind, title)
+    with open(p, "x", encoding="utf-8") as f:
+        f.write(content)
+    notify(f"Inbox'a yakalandı ({kind})", title[:120])
+    print(p)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

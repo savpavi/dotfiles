@@ -7,6 +7,31 @@ from pathlib import Path
 BIN = Path(__file__).resolve().parents[1] / 'bin'
 
 class DesktopTools(unittest.TestCase):
+
+    def _yakala(self, tmp, *args):
+        env = dict(os.environ, DOT_YAKALA_DIR=tmp, DOT_YAKALA_NO_FETCH='1', PATH='/usr/bin:/bin')
+        env.pop('WAYLAND_DISPLAY', None)
+        return subprocess.run([str(BIN/'dot-yakala'), *args], capture_output=True, text=True, env=env)
+
+    def test_yakala_writes_note_and_reference_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self._yakala(tmp, 'Şu fikir: "test" / deneme')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            p = Path(r.stdout.strip())
+            self.assertRegex(p.name, r'^\d{4}-\d{2}-\d{2} -- Not -- Su fikir test deneme\.md$')
+            text = p.read_text()
+            self.assertIn('type: "not"', text); self.assertIn('"test"', text)
+            again = self._yakala(tmp, 'Şu fikir: "test" / deneme')
+            self.assertTrue(again.stdout.strip().endswith(' 2.md'))
+            self.assertEqual(p.read_text(), text)
+            r = self._yakala(tmp, 'https://www.youtube.com/watch?v=x', 'izlenecek')
+            ref = Path(r.stdout.strip()).read_text()
+            self.assertIn('source: "youtube"', ref); self.assertIn('kaynak/youtube', ref)
+            self.assertIn('## Neden Sakladım?\nizlenecek', ref)
+
+    def test_yakala_needs_a_target_folder(self):
+        r = self._yakala('/nonexistent/dir', 'x')
+        self.assertNotEqual(r.returncode, 0)
     def test_webapp_rejects_non_web_urls(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = subprocess.run([str(BIN/'dot-webapp'), 'Test', 'file:///etc/passwd', '--directory', tmp], capture_output=True)
