@@ -1,0 +1,95 @@
+#!/bin/sh
+# dot-replay — "son N saniyeyi kaydet" (gpu-screen-recorder replay tamponu, donanım kodlama).
+# Tampon açılışta başlamaz: açıkken odaktaki ekranı ve masaüstü sesini RAM'de tutar, kaydetmeden diske
+# hiçbir şey yazmaz. Kısayollar dwl/keys.conf'ta (Ctrl+Print kaydet, Ctrl+Shift+Print aç/kapa).
+#
+# Kullanım: dot-replay toggle   tamponu aç / kapat
+#           dot-replay start    odaktaki ekran için tamponu aç (açıksa bir şey yapmaz)
+#           dot-replay stop     tamponu kapat (kaydetmeden)
+#           dot-replay save     son DOT_REPLAY_SECONDS saniyeyi dosyaya yaz
+#           dot-replay status   "on MONITOR" ya da "off"
+#
+# Ayarlar (ortam ya da ~/.config/dot-replay/env): DOT_REPLAY_SECONDS (30), DOT_REPLAY_FPS (60),
+# DOT_REPLAY_DIR (~/Videos/Replay), DOT_REPLAY_MONITOR (boşsa odaktaki ekran), DOT_REPLAY_AUDIO
+# (default_output; "none" = sessiz).
+# Gerekli: gpu-screen-recorder, libnotify; odaktaki ekran için bar/ipc/dwl-bar-ipc.
+
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/dot-replay/env"
+# shellcheck disable=SC1090
+[ -r "$conf" ] && . "$conf"
+SECONDS_="${DOT_REPLAY_SECONDS:-30}"
+FPS="${DOT_REPLAY_FPS:-60}"
+DIR="${DOT_REPLAY_DIR:-${XDG_VIDEOS_DIR:-$HOME/Videos}/Replay}"
+AUDIO="${DOT_REPLAY_AUDIO:-default_output}"
+RUN="${XDG_RUNTIME_DIR:-/tmp}"
+PIDF="$RUN/dot-replay.pid"
+MONF="$RUN/dot-replay.monitor"
+HERE="$(dirname "$(readlink -f "$0")")"
+IPC="$HERE/../bar/ipc/dwl-bar-ipc"
+
+note() { notify-send -a "Replay" -i media-record -t "${2:-3000}" "Replay" "$1"; }
+
+running() {
+	[ -r "$PIDF" ] || return 1
+	pid=$(cat "$PIDF")
+	[ -n "$pid" ] && [ "$(cat "/proc/$pid/comm" 2>/dev/null)" = gpu-screen-reco ]
+}
+
+focused_monitor() {
+	if [ -n "${DOT_REPLAY_MONITOR:-}" ]; then echo "$DOT_REPLAY_MONITOR"; return; fi
+	m=""
+	if [ -x "$IPC" ]; then
+		m=$(timeout 1 "$IPC" 2>/dev/null | sed -n 's/^{"output":"\([^"]*\)","active":1.*/\1/p' | head -n1)
+	fi
+	# dwl-bar-ipc yoksa ilk monitör
+	[ -n "$m" ] || m=$(gpu-screen-recorder --list-monitors 2>/dev/null | head -n1 | cut -d'|' -f1)
+	echo "$m"
+}
+
+start() {
+	if running; then note "Zaten açık: $(cat "$MONF" 2>/dev/null)"; return 0; fi
+	command -v gpu-screen-recorder >/dev/null || { note "gpu-screen-recorder kurulu değil"; return 1; }
+	mon=$(focused_monitor)
+	[ -n "$mon" ] || { note "Ekran bulunamadı"; return 1; }
+	mkdir -p "$DIR"
+	set -- -w "$mon" -f "$FPS" -r "$SECONDS_" -c mp4 -q high -o "$DIR" -sc "$HERE/dot-replay"
+	[ "$AUDIO" = none ] || set -- "$@" -a "$AUDIO"
+	setsid -f sh -c 'echo $$ > "$1"; shift; exec gpu-screen-recorder "$@" >/dev/null 2>&1' _ "$PIDF" "$@"
+	echo "$mon" > "$MONF"
+	sleep 1
+	if running; then
+		note "Açık: $mon, son ${SECONDS_} sn tutuluyor (Ctrl+Print kaydeder)"
+	else
+		rm -f "$PIDF" "$MONF"
+		note "Başlatılamadı (gpu-screen-recorder hemen çıktı)" 6000
+		return 1
+	fi
+}
+
+stop() {
+	if running; then kill -INT "$(cat "$PIDF")"; note "Kapalı"; fi
+	rm -f "$PIDF" "$MONF"
+}
+
+save() {
+	if ! running; then note "Tampon kapalı. Ctrl+Shift+Print ile aç."; return 1; fi
+	kill -USR1 "$(cat "$PIDF")"
+}
+
+case "${1:-toggle}" in
+toggle) if running; then stop; else start; fi ;;
+start) start ;;
+stop) stop ;;
+save) save ;;
+status) if running; then echo "on $(cat "$MONF" 2>/dev/null)"; else echo off; fi ;;
+-h|--help|help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' ;;
+*)
+	# gpu-screen-recorder -sc kancası: dot-replay DOSYA TÜR
+	if [ -f "$1" ]; then
+		note "Kaydedildi: $(basename "$1")" 5000
+		exit 0
+	fi
+	echo "kullanım: dot-replay toggle|start|stop|save|status" >&2
+	exit 2
+	;;
+esac
