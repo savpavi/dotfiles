@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""dwl-keys: config.h'deki kısayolları okuyup temalı fuzzel'de aranabilir listeler.
+"""dwl-keys: dwl kısayollarını okuyup temalı fuzzel'de aranabilir listeler.
 
-Liste her seferinde config.h'den üretilir, bu yüzden elle güncellemek gerekmez.
+Liste her seferinde config.h'den (pencere yönetimi) ve dwl/keys.conf ile
+~/.config/dwl/keys.conf'tan (derlemesiz tuşlar) üretilir; elle güncellemek gerekmez.
   dwl-keys          listeyi göster
   dwl-keys --print  yalnız yazdır
 """
@@ -32,22 +33,8 @@ FUNCS = {
     "focusmon": "Diğer ekrana odaklan",
     "tagmon": "Pencereyi diğer ekrana taşı",
 }
-SPAWN = [  # komutta geçen parça -> açıklama (ilk eşleşen)
+SPAWN = [  # config.h'de kalan komutlar
     ("termcmd", "Terminal (Alacritty)"), ("menucmd", "Uygulama başlatıcı"),
-    ("dwl-grab --clip", "İndir: panodaki link (yt-dlp / gallery-dl)"),
-    ("dwl-grab", "İndir: tarayıcı sekmesi ya da panodaki link"),
-    ("dwl-theme pick", "Tema seç"), ("dwl-clip", "Pano geçmişi"), ("DigUp", "DigUp: dosyalarda içerikle ara"), ("dwl-keys", "Bu kısayol listesi"), ("dot-yakala", "Yakala: notu ya da panodaki linki Inbox'a at"),
-    ("dwl-shot region", "Ekran görüntüsü: alan"), ("dwl-shot edit", "Ekran görüntüsü: alan + düzenle"),
-    ("dwl-shot screen", "Ekran görüntüsü: tüm ekran"),
-    ("call lock", "Ekranı kilitle"), ("toggle power", "Güç menüsü"),
-    ("toggle notif", "Bildirim merkezi"), ("toggle theme", "Tema paneli"),
-    ("claude-desktop", "Claude Desktop"),
-    ("luciole", "Dosya yöneticisi (Luciole)"), ("brave", "Tarayıcı (Brave Origin)"),
-    ("looking-glass", "Windows VM (Looking Glass)"), ("vm-camera", "Kamerayı VM'e ver / geri al"), ("spotify", "Spotify"), ("youtube-music", "YouTube Music"),
-    ("Telegram", "Telegram"), ("discord", "Discord"), ("zed", "Zed editör"), ("obsidian", "Obsidian"),
-    ("set-volume", "Ses seviyesi"), ("set-mute", "Sesi kapat/aç"),
-    ("play-pause", "Oynat/duraklat"), ("playerctl next", "Sonraki parça"),
-    ("playerctl previous", "Önceki parça"), ("grim", "Ekran görüntüsü"),
 ]
 
 
@@ -83,6 +70,41 @@ def describe(func, arg):
     return FUNCS.get(func, func)
 
 
+CONF = [ROOT / "dwl/keys.conf",
+        Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "dwl/keys.conf"]
+CONF_MODS = {"super": "Super", "logo": "Super", "alt": "Alt", "ctrl": "Ctrl", "control": "Ctrl", "shift": "Shift"}
+
+
+def conf_rows():
+    """keys.conf satırları; aynı tuş iki kez varsa sonraki (yerel dosya) kazanır."""
+    found = {}
+    for path in CONF:
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            lhs, val = line.split("=", 1)
+            label = ""
+            m = re.search(r"[ \t]##(.*)$", val)
+            if m:
+                label, val = m.group(1).strip(), val[:m.start()]
+            val = val.strip()
+            parts = [x.strip() for x in lhs.split("+") if x.strip()]
+            if not parts or not val:
+                continue
+            key = parts[-1]
+            key = KEYS.get(key, key.upper() if len(key) == 1 else key)
+            name = "+".join([CONF_MODS.get(x.lower(), x) for x in parts[:-1]] + [key])
+            if not label:
+                label = "Çalıştır: " + re.sub(r"^\[[^]]*\]\s*", "", val)
+            found[name] = label
+    return list(found.items())
+
+
 def rows():
     src = (ROOT / "dwl/config.h").read_text()
     body = src[src.index("static const Key keys[]"):]
@@ -100,12 +122,7 @@ def rows():
             ("Super+Ctrl+1..9", "Tag'i görünüme ekle/çıkar"),
             ("Super+sol tık", "Pencereyi taşı"), ("Super+sağ tık", "Pencereyi boyutlandır"),
             ("Super+tekerlek", "Pencereler arasında gez")]
-    try:  # derlemesiz katman: ~/.config/dwl-userkey/keys.json
-        user = subprocess.run([str(ROOT / "bin/dwl-userkey"), "--list"], capture_output=True, text=True, timeout=3).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        user = ""
-    out += [tuple(l.split("\t", 1)) for l in user.splitlines() if "\t" in l]
-    out.append(("Super+Alt+tuş", "Kullanıcı tuşu (derlemesiz): dwl-userkey --path"))
+    out += conf_rows()
     return out
 
 

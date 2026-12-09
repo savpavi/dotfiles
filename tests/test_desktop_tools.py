@@ -8,24 +8,18 @@ BIN = Path(__file__).resolve().parents[1] / 'bin'
 
 class DesktopTools(unittest.TestCase):
 
-    def test_userkey_lists_runs_and_skips_bad_entries(self):
+    def test_keys_lists_conf_with_local_override(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cfg = Path(tmp)/'dwl-userkey'; cfg.mkdir()
-            out = Path(tmp)/'ran'
-            (cfg/'keys.json').write_text('{"g": {"label": "Mail", "cmd": "touch %s"}, "ş": "true",'
-                                         ' "F1": "true", "x": {"cmd": ""}}' % out)
-            env = dict(os.environ, XDG_CONFIG_HOME=tmp, PATH='/usr/bin:/bin')
-            r = subprocess.run([str(BIN/'dwl-userkey'), '--list'], capture_output=True, text=True, env=env)
-            self.assertEqual(r.stdout, 'Super+Alt+G\tMail\nSuper+Alt+ş\ttrue\n')
-            r = subprocess.run([str(BIN/'dwl-userkey'), 'g'], env=env)
-            self.assertEqual(r.returncode, 0)
-            import time
-            for _ in range(50):
-                if out.exists(): break
-                time.sleep(0.05)
-            self.assertTrue(out.exists())
-            self.assertNotEqual(subprocess.run([str(BIN/'dwl-userkey'), 'x'], env=env, capture_output=True).returncode, 0)
-            self.assertEqual(subprocess.run([str(BIN/'dwl-userkey'), 'F1'], env=env, capture_output=True).returncode, 2)
+            d = Path(tmp)/'dwl'; d.mkdir()
+            (d/'keys.conf').write_text('super+e = thunar  ## Yerel dosya yöneticisi\n'
+                                       'super+alt+g = [mail] gtk-launch mail\n# yorum\nbozuk\n')
+            env = dict(os.environ, XDG_CONFIG_HOME=tmp)
+            out = subprocess.run([str(BIN/'dwl-keys'), '--print'], capture_output=True, text=True, env=env).stdout
+            rows = {l.split('   ')[0].strip(): l.split('   ', 1)[1].strip() for l in out.splitlines() if '   ' in l}
+            self.assertEqual(rows['Super+E'], 'Yerel dosya yöneticisi')   # yerel dosya depodakini ezer
+            self.assertEqual(rows['Super+Alt+G'], 'Çalıştır: gtk-launch mail')
+            self.assertEqual(rows['Super+Q'], 'Terminal (Alacritty)')       # config.h'den
+            self.assertIn('Print', rows)
 
     def _yakala(self, tmp, *args):
         env = dict(os.environ, DOT_YAKALA_DIR=tmp, DOT_YAKALA_NO_FETCH='1', PATH='/usr/bin:/bin')

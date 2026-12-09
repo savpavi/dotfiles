@@ -31,8 +31,11 @@ export TERMINAL=alacritty
 
 "$(dirname "$(readlink -f "$0")")/dwl-theme" init
 
+# install/dwl.sh kur ikiliyi parolasız ~/.local/bin/dwl'e koyar; yoksa eski sistem kurulumu.
+dwl=$HOME/.local/bin/dwl
+[ -x "$dwl" ] || dwl=/usr/local/bin/dwl
 # exec değil: dwl kapandıktan sonra aşağıdaki temizlik çalışsın.
-/usr/local/bin/dwl "$@"
+"$dwl" "$@"
 rc=$?
 # dwl-autostart bunu systemd kullanıcı ortamına koymuştu; başka bir oturuma taşınmasın.
 systemctl --user unset-environment XDG_CURRENT_DESKTOP 2>/dev/null

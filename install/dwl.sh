@@ -4,7 +4,8 @@
 #
 #   install/dwl.sh            her adımı sırayla yap (sudo gereken yerde parola sorar)
 #   install/dwl.sh --dry-run  ne yapacağını yalnız yazdır
-#   install/dwl.sh ADIM...    yalnız verilen adımlar: paketler derle kur giris kullanici denetle guvenlik
+#   install/dwl.sh ADIM...    yalnız verilen adımlar: paketler derle kur sistem giris kullanici denetle guvenlik
+#   install/dwl.sh derle kur  dwl.c/config.h değişince: parola istemez, sonra yeniden giriş
 #
 # Depo nerede durursa dursun çalışır: ikiliye yol gömülmez, /usr/local/bin/dwl-session
 # bu depodaki bin/dwl-session'a bağlantıdır ve DWL_HOME'u oradan çözer.
@@ -13,7 +14,7 @@ set -eu
 root=$(dirname "$(dirname "$(readlink -f "$0")")")
 dry=0
 [ "${1:-}" = "--dry-run" ] && { dry=1; shift; }
-steps=${*:-paketler derle kur giris kullanici denetle guvenlik}
+steps=${*:-paketler derle kur sistem giris kullanici denetle guvenlik}
 
 run() {
 	if [ "$dry" = 1 ]; then
@@ -46,7 +47,12 @@ for step in $steps; do
 		run make -C "$root/bar/ipc"
 		;;
 	kur)
-		say "dwl'yi sisteme kur (/usr/local/bin/dwl, dwl-session bağlantısı, oturum dosyası)"
+		# Parolasız: bin/dwl-session önce ~/.local/bin/dwl'i dener. Etkisi yeniden girişte.
+		say "dwl'yi kur (~/.local/bin/dwl)"
+		run install -Dm755 "$root/dwl/dwl" "$HOME/.local/bin/dwl"
+		;;
+	sistem)
+		say "Oturum dosyası ve dwl-session bağlantısı (/usr/local, bir kez; parola ister)"
 		run sudo make -C "$root/dwl" install
 		run sudo ln -sfn "$root/bin/dwl-session" /usr/local/bin/dwl-session
 		;;

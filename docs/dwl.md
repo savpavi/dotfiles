@@ -16,7 +16,9 @@ Depo nerede durursa dursun çalışır. İkiliye depo yolu gömülmez: `/usr/loc
 bu depodaki `bin/dwl-session`'a bağlantıdır, o da `DWL_HOME`'u (deponun kökü) verir; `config.h`'deki
 kısayollar ve autostart `$DWL_HOME` üzerinden çağırır.
 
-`dwl/dwl.c` ya da `dwl/config.h` değişince: `install/dwl.sh derle kur`, sonra çıkış-giriş.
+Uygulama, araç ve medya tuşları `dwl/keys.conf`'ta: dwl dosya kaydedilince yeniden okur, derleme gerekmez. Makineye özel ekler `~/.config/dwl/keys.conf`'a (depodakinden sonra okunur, aynı tuşu ezer). Okunamayan satır oturum günlüğüne `dwl: DOSYA:SATIR: kısayol satırı anlaşılmadı` yazar.
+
+`dwl/dwl.c` ya da `dwl/config.h` değişince: `install/dwl.sh derle kur` (parola istemez, `~/.local/bin/dwl`'e kurar; `dwl-session` önce onu dener), sonra çıkış-giriş. Oturum dosyası ve `dwl-session` bağlantısı bir kez `install/dwl.sh sistem` ile kurulur.
 Bar (`bar/*.qml`), temalar ve `bin/` altındaki betikler değişince kurulum gerekmez; bar dosya
 kaydedilince kendini yeniden yükler.
 
@@ -87,7 +89,7 @@ Tema değişince bunlar da canlı döner (uygulamayı yeniden başlatmak gerekme
 
 ## Tuşlar
 
-Tam liste Super+K ile açılır (`dwl/config.h`'den üretilir). En sık kullanılanlar:
+Tam liste Super+K ile açılır (`dwl/config.h` ve `dwl/keys.conf`'tan üretilir). En sık kullanılanlar:
 
 | Tuş | İş |
 |---|---|
@@ -148,6 +150,7 @@ sürümüne geçerken neyin nereden geldiğini bu tablo söyler (commit kimlikle
 | Klavye düzenini dosyaya yazma | `kblayoutwrite` | `8fcef1d` |
 | Kurallar: çıkış adıyla monitör, harf duyarsız eşleşme, `=` tam eşleşme, `panel` | `applyrules`, `Rule` | `436216e`, `a0c3106` |
 | Aç ya da git | `focusorspawn`, `APP()` | `a9cd591` |
+| Derlemesiz kısayollar (`keys.conf`, canlı izleme) | `rtkeyread`, `rtkeybinding`, `rtkeywatch`; `keypress`/`keyrepeat` önce bunlara bakar | 2026-12-09 |
 | Kopan ekranın pencerelerini geri götürme | `restoremons`, `Client.origmon` | `85ace62` |
 | İmleç temasını canlı değiştirme | `cursorreload` | `27af7a6` |
 

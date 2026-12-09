@@ -175,44 +175,18 @@ static const enum libinput_config_tap_button_map button_map = LIBINPUT_CONFIG_TA
 /* acik pencere varsa ona git, yoksa calistir: APP("app id parcasi", "komut") */
 #define APP(id, cmd) { .v = (const char*[]){ id, "/bin/sh", "-c", cmd, NULL } }
 
-/* derlemesiz kullanici tuslari: Super+Alt+tus -> bin/dwl-userkey, komutu ~/.config/dwl-userkey/keys.json'dan okur */
-#define USERKEY(KEY, name) { MODKEY|WLR_MODIFIER_ALT, XKB_KEY_##KEY, spawn, SHCMD("\"$DWL_HOME\"/bin/dwl-userkey " name) }
 
 /* commands */
 static const char *termcmd[] = { "alacritty", "--config-file", "/home/savpavi/.local/state/dwl-theme/alacritty.toml", NULL };
 static const char *menucmd[] = { "fuzzel", "--config=/home/savpavi/.local/state/dwl-theme/fuzzel.ini", NULL };
 
 static const Key keys[] = {
+	/* Uygulama, araç ve medya tuşları dwl/keys.conf'ta: derlemesiz, dwl kaydedince okur */
 	/* Hyprland'deki aliskanliklarla ayni tutuldu */
 	/* modifier                  key                  function          argument */
 	{ MODKEY,                    XKB_KEY_q,           spawn,            {.v = termcmd} },
 	{ WLR_MODIFIER_ALT,          XKB_KEY_space,       spawn,            {.v = menucmd} },
 	{ MODKEY,                    XKB_KEY_c,           killclient,       {0} },
-	{ MODKEY,                    XKB_KEY_e,           spawn,            SHCMD("luciole") },
-	{ MODKEY,                    XKB_KEY_b,           focusorspawn,     APP("=brave-origin", "gtk-launch brave-origin") },
-	{ MODKEY,                    XKB_KEY_w,           spawn,            SHCMD("/home/savpavi/.local/bin/start-windows-looking-glass") },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_w,           spawn,            SHCMD("/home/savpavi/.local/bin/vm-camera") },
-	{ MODKEY,                    XKB_KEY_s,           focusorspawn,     APP("spotify", "spotify-launcher") },
-	{ MODKEY,                    XKB_KEY_y,           focusorspawn,     APP("th-ch.youtube-music", "youtube-music") },
-	{ MODKEY,                    XKB_KEY_t,           focusorspawn,     APP("telegram", "Telegram") },
-	{ MODKEY,                    XKB_KEY_d,           focusorspawn,     APP("vesktop", "vesktop") },
-	{ MODKEY,                    XKB_KEY_z,           focusorspawn,     APP("dev.zed", "zeditor") },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_z,           focusorspawn,     APP("dev.zed", "zeditor") },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_c,           focusorspawn,     APP("claude", "claude-desktop") },
-	{ MODKEY,                    XKB_KEY_o,           focusorspawn,     APP("obsidian", "/usr/bin/obsidian") },
-	{ 0,                         XKB_KEY_Print,       spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-shot region") },
-	{ WLR_MODIFIER_SHIFT,        XKB_KEY_Print,       spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-shot edit") },
-	{ MODKEY,                    XKB_KEY_Print,       spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-shot screen") },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_d,           spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-grab") },
-	{ MODKEY|WLR_MODIFIER_CTRL,  XKB_KEY_d,           spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-grab --clip") },
-	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_space,       spawn,            SHCMD("WEBKIT_DISABLE_DMABUF_RENDERER=1 /home/savpavi/Applications/DigUp.AppImage --toggle") },
-	{ MODKEY,                    XKB_KEY_x,           spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-clip") },
-	{ MODKEY,                    XKB_KEY_k,           spawn,            SHCMD("\"$DWL_HOME\"/bin/dwl-keys") },
-	{ MODKEY,                    XKB_KEY_i,           spawn,            SHCMD("\"$DWL_HOME\"/bin/dot-yakala") },
-	{ MODKEY,                    XKB_KEY_idotless,    spawn,            SHCMD("\"$DWL_HOME\"/bin/dot-yakala") }, /* Turkish layout: the US I key gives ı */
-	{ MODKEY,                    XKB_KEY_l,           spawn,            SHCMD("quickshell ipc -p \"$DWL_HOME/bar\" call lock lock") },
-	{ MODKEY,                    XKB_KEY_Escape,      spawn,            SHCMD("quickshell ipc -p \"$DWL_HOME/bar\" call panel toggle power") },
-	{ MODKEY,                    XKB_KEY_n,           spawn,            SHCMD("quickshell ipc -p \"$DWL_HOME/bar\" call panel toggle notif") },
 
 	{ MODKEY,                    XKB_KEY_Right,       focusstack,       {.i = +1} },
 	{ MODKEY,                    XKB_KEY_Down,        focusstack,       {.i = +1} },
@@ -224,7 +198,6 @@ static const Key keys[] = {
 	{ MODKEY|WLR_MODIFIER_CTRL,  XKB_KEY_Down,        incnmaster,       {.i = -1} },
 	{ MODKEY,                    XKB_KEY_Return,      zoom,             {0} },
 	{ MODKEY,                    XKB_KEY_Tab,         view,             {0} },
-	{ MODKEY,                    XKB_KEY_m,           focusorspawn,     APP("mailcraft", "flatpak run io.github.billsecond.mailcraft") },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_m,           setlayout,        {.v = &layouts[0]} },
 	{ MODKEY,                    XKB_KEY_f,           setlayout,        {.v = &layouts[2]} },
 	{ MODKEY,                    XKB_KEY_v,           togglefloating,   {0} },
@@ -236,22 +209,7 @@ static const Key keys[] = {
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_Left,        tagmon,           {.i = WLR_DIRECTION_LEFT} },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_Right,       tagmon,           {.i = WLR_DIRECTION_RIGHT} },
 
-	{ 0, XKB_KEY_XF86AudioRaiseVolume, spawn, SHCMD("wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+") },
-	{ 0, XKB_KEY_XF86AudioLowerVolume, spawn, SHCMD("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-") },
-	{ 0, XKB_KEY_XF86AudioMute,        spawn, SHCMD("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle") },
-	{ 0, XKB_KEY_XF86AudioPlay,        spawn, SHCMD("playerctl play-pause") },
-	{ 0, XKB_KEY_XF86AudioPause,       spawn, SHCMD("playerctl play-pause") },
-	{ 0, XKB_KEY_XF86AudioNext,        spawn, SHCMD("playerctl next") },
-	{ 0, XKB_KEY_XF86AudioPrev,        spawn, SHCMD("playerctl previous") },
 
-	/* kullanici tuslari (Super+Alt): bin/dwl-userkey */
-	USERKEY(a, "a"), USERKEY(b, "b"), USERKEY(c, "c"), USERKEY(d, "d"), USERKEY(e, "e"), USERKEY(f, "f"),
-	USERKEY(g, "g"), USERKEY(h, "h"), USERKEY(i, "i"), USERKEY(j, "j"), USERKEY(k, "k"), USERKEY(l, "l"),
-	USERKEY(m, "m"), USERKEY(n, "n"), USERKEY(o, "o"), USERKEY(p, "p"), USERKEY(q, "q"), USERKEY(r, "r"),
-	USERKEY(s, "s"), USERKEY(t, "t"), USERKEY(u, "u"), USERKEY(v, "v"), USERKEY(w, "w"), USERKEY(x, "x"),
-	USERKEY(y, "y"), USERKEY(z, "z"), USERKEY(0, "0"), USERKEY(1, "1"), USERKEY(2, "2"), USERKEY(3, "3"),
-	USERKEY(4, "4"), USERKEY(5, "5"), USERKEY(6, "6"), USERKEY(7, "7"), USERKEY(8, "8"), USERKEY(9, "9"),
-	USERKEY(ccedilla, "ç"), USERKEY(gbreve, "ğ"), USERKEY(idotless, "ı"), USERKEY(odiaeresis, "ö"), USERKEY(scedilla, "ş"), USERKEY(udiaeresis, "ü"),
 
 	TAGKEYS(                     XKB_KEY_1,           0),
 	TAGKEYS(                     XKB_KEY_2,           1),
@@ -262,7 +220,6 @@ static const Key keys[] = {
 	TAGKEYS(                     XKB_KEY_7,           6),
 	TAGKEYS(                     XKB_KEY_8,           7),
 	TAGKEYS(                     XKB_KEY_9,           8),
-	{ MODKEY|WLR_MODIFIER_CTRL|WLR_MODIFIER_SHIFT, XKB_KEY_space, spawn, SHCMD("\"$DWL_HOME\"/bin/dwl-theme pick") },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_q,           quit,             {0} },
 
 	/* Ctrl-Alt-Backspace and Ctrl-Alt-Fx used to be handled by X server */

@@ -43,7 +43,9 @@ git clone https://github.com/savpavi/dotfiles ~/dotfiles
 
 On a fresh Arch install, `install/arch/install.sh` does the whole machine (packages, AUR, Flatpaks, config links, services) and runs `dwl.sh` as one of its stages.
 
-After changing `dwl/dwl.c` or `dwl/config.h`: `install/dwl.sh derle kur`, then log out and in. The bar, the themes and the scripts need no install; the bar reloads when a file is saved.
+App, tool and media keys live in `dwl/keys.conf` (`super+e = luciole`, `super+b = [app id] command` to focus an open window instead of starting another; ` ## label` shows in `dwl-keys`). dwl reloads it when it is saved, so no rebuild is needed. Machine-local additions and overrides go in `~/.config/dwl/keys.conf`, read after the repo file. Window management keys stay in `dwl/config.h`.
+
+After changing `dwl/dwl.c` or `dwl/config.h`: `install/dwl.sh derle kur` (no password: it installs to `~/.local/bin/dwl`, which `dwl-session` prefers), then log out and in. The bar, the themes and the scripts need no install; the bar reloads when a file is saved.
 
 ## Themes
 
@@ -74,7 +76,6 @@ tests/themes.sh                         # every theme in a headless dwl session
 | `dwl-shot region\|edit\|screen` | Screenshot with grim/slurp, optionally edited in satty |
 | `dwl-clip` | Clipboard history (cliphist) in fuzzel |
 | `dwl-keys` | Key sheet generated from `dwl/config.h` (Super+K) |
-| `dwl-userkey KEY\|--list\|--path` | Key layer that needs no rebuild: Super+Alt with a–z, 0–9 and ç ğ ı ö ş ü is compiled in once and runs the command set for that key in `~/.config/dwl-userkey/keys.json` (`{"g": {"label": "Mail", "cmd": "…"}}` or just `{"g": "…"}`); edits apply on the next key press. An unset key shows a notification. `dwl-keys` lists the set ones |
 | `dot-drive` | Google Drive through an rclone mount: status for the bar, share links, folder sync |
 | `dot-send [FILE…]` | Send files to the paired phone over KDE Connect; LocalSend for other devices |
 | `dot-wallfx <pick\|map\|warm\|install>` | Maps for the wallpaper transition: `sketch` draws the subject's outline with a pen and lets the rest bleed out, `spread` bleeds in from a few points. `install` sets up the cut-out (rembg in its own venv, about 900 MB) |

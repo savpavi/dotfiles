@@ -191,6 +191,14 @@ typedef struct {
 	const Arg arg;
 } Key;
 
+/* savpavi: derlemesiz kısayol (dwl/keys.conf, ~/.config/dwl/keys.conf) */
+typedef struct {
+	uint32_t mod;
+	xkb_keysym_t sym;
+	char *appid; /* NULL: yalnız çalıştır; değilse focusorspawn */
+	char *cmd;
+} RtKey;
+
 typedef struct {
 	struct wlr_keyboard_group *wlr_group;
 	struct wlr_keyboard *virtual_keyboard;
@@ -414,6 +422,10 @@ static void themeapply(void);
 static void cursorreload(void);
 static int themeevent(int fd, uint32_t mask, void *data);
 static void themewatch(void);
+static const RtKey *rtkeybinding(uint32_t mods, xkb_keysym_t sym);
+static void rtkeyread(void);
+static void rtkeyrun(const RtKey *k);
+static void rtkeywatch(void);
 static void togglebar(const Arg *arg);
 static void togglefloating(const Arg *arg);
 static void togglefullscreen(const Arg *arg);
@@ -2268,10 +2280,14 @@ keypress(struct wl_listener *listener, void *data)
 	 * attempt to process a compositor keybinding. */
 	if (!locked && event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 		for (int i = 0; i < 2; i++) {
-			const Key *key = keybinding(group->mods, group->keysyms[i]);
-			if (key) {
+			const RtKey *rk = rtkeybinding(group->mods, group->keysyms[i]);
+			const Key *key = rk ? NULL : keybinding(group->mods, group->keysyms[i]);
+			if (rk || key) {
 				consumed[event->keycode] = 1;
-				key->func(&key->arg);
+				if (rk)
+					rtkeyrun(rk);
+				else
+					key->func(&key->arg);
 				handled = 1;
 				break;
 			}
@@ -2327,7 +2343,12 @@ keyrepeat(void *data)
 			1000 / group->wlr_group->keyboard.repeat_info.rate);
 
 	for (int i = 0; i < 2; i++) {
-		const Key *key = keybinding(group->mods, group->keysyms[i]);
+		const RtKey *rk = rtkeybinding(group->mods, group->keysyms[i]);
+		const Key *key = rk ? NULL : keybinding(group->mods, group->keysyms[i]);
+		if (rk) {
+			rtkeyrun(rk);
+			break;
+		}
 		if (key) {
 			key->func(&key->arg);
 			break;
@@ -3175,6 +3196,8 @@ setup(void)
 	/* Initialize the scene graph used to lay out windows */
 	themeread();
 	themewatch();
+	rtkeyread();
+	rtkeywatch();
 	kblayoutwrite(0);
 	scene = wlr_scene_create();
 	wlr_scene_set_blur_data(scene, blur_data.num_passes, (int)blur_data.radius, blur_data.noise,
@@ -3704,6 +3727,221 @@ themewatch(void)
 		return;
 	}
 	wl_event_loop_add_fd(event_loop, themefd, WL_EVENT_READABLE, themeevent, NULL);
+}
+
+/* savpavi: derlemesiz kısayollar. Biçim dwl/keys.conf'un başında anlatılır:
+ * "super+shift+e = komut", "super+b = [app id] komut", isteğe bağlı " ## açıklama".
+ * Depodaki dosya önce, ~/.config/dwl/keys.conf sonra okunur; aynı tuşta sonraki kazanır.
+ * İki klasör de izlenir, dosya kaydedilince liste yeniden kurulur. */
+static RtKey *rtkeys;
+static size_t nrtkeys;
+static char rtkeypath[2][PATH_MAX];
+
+static char *
+rtktrim(char *s)
+{
+	char *e;
+
+	while (*s == ' ' || *s == '\t')
+		s++;
+	for (e = s + strlen(s); e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\n' || e[-1] == '\r'); e--)
+		e[-1] = '\0';
+	return s;
+}
+
+static int
+rtkeyparse(char *s, uint32_t *mod, xkb_keysym_t *sym)
+{
+	char *tok, *save = NULL, *last = NULL;
+	const unsigned char *u;
+	uint32_t cp;
+
+	*mod = 0;
+	for (tok = strtok_r(s, "+", &save); tok; tok = strtok_r(NULL, "+", &save)) {
+		tok = rtktrim(tok);
+		if (last) {
+			if (!strcasecmp(last, "super") || !strcasecmp(last, "logo"))
+				*mod |= WLR_MODIFIER_LOGO;
+			else if (!strcasecmp(last, "alt"))
+				*mod |= WLR_MODIFIER_ALT;
+			else if (!strcasecmp(last, "ctrl") || !strcasecmp(last, "control"))
+				*mod |= WLR_MODIFIER_CTRL;
+			else if (!strcasecmp(last, "shift"))
+				*mod |= WLR_MODIFIER_SHIFT;
+			else
+				return 0;
+		}
+		last = tok;
+	}
+	if (!last || !*last)
+		return 0;
+	if ((*sym = xkb_keysym_from_name(last, XKB_KEYSYM_NO_FLAGS)) == XKB_KEY_NoSymbol)
+		*sym = xkb_keysym_from_name(last, XKB_KEYSYM_CASE_INSENSITIVE);
+	if (*sym == XKB_KEY_NoSymbol) { /* tek bir UTF-8 harf: "ı", "ç" ... */
+		u = (const unsigned char *)last;
+		if (u[0] >= 0xc0 && u[0] < 0xe0 && u[1] && !u[2])
+			cp = ((u[0] & 0x1fu) << 6) | (u[1] & 0x3fu);
+		else if (u[0] >= 0xe0 && u[0] < 0xf0 && u[1] && u[2] && !u[3])
+			cp = ((u[0] & 0x0fu) << 12) | ((u[1] & 0x3fu) << 6) | (u[2] & 0x3fu);
+		else
+			return 0;
+		*sym = xkb_utf32_to_keysym(cp);
+	}
+	return *sym != XKB_KEY_NoSymbol;
+}
+
+static void
+rtkeyfile(const char *path, RtKey **v, size_t *n, size_t *cap)
+{
+	char *line = NULL, *lhs, *val, *app, *p;
+	size_t len = 0;
+	int lineno = 0;
+	uint32_t mod;
+	xkb_keysym_t sym;
+	RtKey *nv;
+	FILE *f;
+
+	if (!path[0] || !(f = fopen(path, "r")))
+		return;
+	while (getline(&line, &len, f) != -1) {
+		lineno++;
+		lhs = rtktrim(line);
+		if (!*lhs || *lhs == '#')
+			continue;
+		if (!(val = strchr(lhs, '=')))
+			goto bad;
+		*val++ = '\0';
+		for (p = val; (p = strstr(p, "##")); p++) /* " ## açıklama" */
+			if (p > val && (p[-1] == ' ' || p[-1] == '\t')) {
+				*p = '\0';
+				break;
+			}
+		val = rtktrim(val);
+		app = NULL;
+		if (*val == '[') {
+			if (!(p = strchr(val, ']')))
+				goto bad;
+			*p = '\0';
+			app = rtktrim(val + 1);
+			val = rtktrim(p + 1);
+			if (!*app)
+				goto bad;
+		}
+		if (!*val || !rtkeyparse(rtktrim(lhs), &mod, &sym))
+			goto bad;
+		if (*n == *cap) {
+			if (!(nv = realloc(*v, (*cap ? *cap * 2 : 64) * sizeof(**v))))
+				break;
+			*v = nv;
+			*cap = *cap ? *cap * 2 : 64;
+		}
+		(*v)[*n].mod = mod;
+		(*v)[*n].sym = sym;
+		(*v)[*n].appid = app ? strdup(app) : NULL;
+		(*v)[*n].cmd = strdup(val);
+		(*n)++;
+		continue;
+bad:
+		fprintf(stderr, "dwl: %s:%d: kısayol satırı anlaşılmadı\n", path, lineno);
+	}
+	free(line);
+	fclose(f);
+}
+
+void
+rtkeyread(void)
+{
+	const char *home = getenv("HOME"), *cfg = getenv("XDG_CONFIG_HOME"), *dh = getenv("DWL_HOME");
+	RtKey *v = NULL;
+	size_t n = 0, cap = 0, i;
+
+	if (!rtkeypath[0][0] && !rtkeypath[1][0]) {
+		if (dh && *dh)
+			snprintf(rtkeypath[0], sizeof(rtkeypath[0]), "%s/dwl/keys.conf", dh);
+		if (cfg && *cfg)
+			snprintf(rtkeypath[1], sizeof(rtkeypath[1]), "%s/dwl/keys.conf", cfg);
+		else if (home)
+			snprintf(rtkeypath[1], sizeof(rtkeypath[1]), "%s/.config/dwl/keys.conf", home);
+	}
+	rtkeyfile(rtkeypath[0], &v, &n, &cap);
+	rtkeyfile(rtkeypath[1], &v, &n, &cap);
+	for (i = 0; i < nrtkeys; i++) {
+		free(rtkeys[i].appid);
+		free(rtkeys[i].cmd);
+	}
+	free(rtkeys);
+	rtkeys = v;
+	nrtkeys = n;
+	fprintf(stderr, "dwl: %zu kısayol okundu\n", n);
+}
+
+const RtKey *
+rtkeybinding(uint32_t mods, xkb_keysym_t sym)
+{
+	size_t i;
+
+	for (i = nrtkeys; i-- > 0;) /* sondan: yerel dosya depodakini ezer */
+		if (CLEANMASK(mods) == CLEANMASK(rtkeys[i].mod) && sym == rtkeys[i].sym)
+			return &rtkeys[i];
+	return NULL;
+}
+
+void
+rtkeyrun(const RtKey *k)
+{
+	const char *v[] = { k->appid, "/bin/sh", "-c", k->cmd, NULL };
+
+	if (k->appid)
+		focusorspawn(&(Arg){.v = v});
+	else
+		spawn(&(Arg){.v = v + 1});
+}
+
+static int
+rtkeyevent(int fd, uint32_t mask, void *data)
+{
+	char buf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
+	const struct inotify_event *ev;
+	ssize_t len;
+	char *p;
+	int hit = 0;
+
+	while ((len = read(fd, buf, sizeof(buf))) > 0)
+		for (p = buf; p < buf + len; p += sizeof(*ev) + ev->len) {
+			ev = (const struct inotify_event *)p;
+			if (ev->len && !strcmp(ev->name, "keys.conf"))
+				hit = 1;
+		}
+	if (hit)
+		rtkeyread();
+	return 0;
+}
+
+void
+rtkeywatch(void)
+{
+	char dir[PATH_MAX], *slash;
+	int fd, i, ok = 0;
+
+	if ((fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC)) < 0)
+		return;
+	for (i = 0; i < 2; i++) {
+		if (!rtkeypath[i][0])
+			continue;
+		snprintf(dir, sizeof(dir), "%.*s", (int)sizeof(dir) - 1, rtkeypath[i]);
+		if (!(slash = strrchr(dir, '/')))
+			continue;
+		*slash = '\0';
+		if (i == 1)
+			mkdir(dir, 0755);
+		if (inotify_add_watch(fd, dir, IN_CLOSE_WRITE | IN_MOVED_TO | IN_DELETE) >= 0)
+			ok = 1;
+	}
+	if (!ok) {
+		close(fd);
+		return;
+	}
+	wl_event_loop_add_fd(event_loop, fd, WL_EVENT_READABLE, rtkeyevent, NULL);
 }
 
 void
