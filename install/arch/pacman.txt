@@ -14,7 +14,7 @@ tailscale syncthing cloudflared rclone inotify-tools kdeconnect
 # -- secrets
 gnome-keyring libsecret seahorse ksshaskpass
 # -- files / storage
-dolphin kio-extras ffmpegthumbnailer gvfs gvfs-smb file-roller sushi
+luciole dolphin kio-extras ffmpegthumbnailer gvfs gvfs-smb file-roller sushi
 btrfs-progs snapper snap-pac btrfs-assistant compsize smartmontools nfs-utils ntfs-3g exfatprogs dosfstools
 udisks2 upower fwupd zram-generator plocate restic nvme-cli
 # -- terminal / shell

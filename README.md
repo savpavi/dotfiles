@@ -22,7 +22,7 @@ More screenshots are in [`docs/screenshots/`](docs/screenshots).
 | `config/` | App configs symlinked into `~/.config` by `dot-link` (Alacritty, btop, fastfetch, Neovim, Starship, environment.d) |
 | `templates/` | Colour templates for Vesktop and Telegram, filled by `dwl-theme` |
 | `wallpapers/omarchy/` | Backgrounds from Omarchy, used as static wallpapers |
-| `extras/` | Pieces installed by hand: Dolphin service menus, systemd user units, `.desktop` launchers, MIME defaults, Firefox Nord theme, `browser-theme` (extension that gives web pages the theme colours as CSS variables) |
+| `extras/` | Pieces installed by hand: Dolphin service menus and the same actions as Luciole scripts (`extras/luciole/`, filtered by file type in `run`), systemd user units, `.desktop` launchers, MIME defaults, Firefox Nord theme, `browser-theme` (extension that gives web pages the theme colours as CSS variables) |
 | `install/` | `arch/install.sh` bootstraps a fresh Arch install; `dwl.sh` builds and installs the desktop |
 | `tests/` | Unit tests for the tools and a headless test that applies every theme |
 | `docs/dwl.md` | The details and the traps (in Turkish) |
@@ -31,7 +31,7 @@ More screenshots are in [`docs/screenshots/`](docs/screenshots).
 
 SDDM starts `bin/dwl-session`. It pins wlroots to the right GPU, sets the environment (including `DWL_HOME`, the root of this repo) and runs dwl. dwl starts `bin/dwl-autostart`, which launches the bar, the notification daemon, the polkit agent and the clipboard watcher. Nothing in the installed binary points at the repo: shortcuts and autostart go through `$DWL_HOME`.
 
-`dwl-theme apply <id>` renders one theme JSON into `~/.local/state/dwl-theme/`. dwl watches `dwl.conf` there (colours, border, gaps, animation, corner radius, shadow, blur, cursor) and the bar watches `theme.json`, so both change without a restart. The same command recolours Alacritty, fuzzel, dunst, Qt/KDE/GTK apps, Obsidian, Vesktop, Spotify (spicetify), Pear Desktop / YouTube Music (live over a 127.0.0.1 DevTools port), Telegram and the login screen.
+`dwl-theme apply <id>` renders one theme JSON into `~/.local/state/dwl-theme/`. dwl watches `dwl.conf` there (colours, border, gaps, animation, corner radius, shadow, blur, cursor) and the bar watches `theme.json`, so both change without a restart. The same command recolours Alacritty, fuzzel, dunst, Qt/KDE/GTK apps, Obsidian, Vesktop, Spotify (spicetify), Pear Desktop / YouTube Music (live over a 127.0.0.1 DevTools port), Telegram, Luciole (`~/.config/luciole/colors.toml`, reloaded live) and the login screen.
 
 ## Install
 
@@ -78,7 +78,7 @@ tests/themes.sh                         # every theme in a headless dwl session
 | `dot-drive` | Google Drive through an rclone mount: status for the bar, share links, folder sync |
 | `dot-send [FILE…]` | Send files to the paired phone over KDE Connect; LocalSend for other devices |
 | `dot-wallfx <pick\|map\|warm\|install>` | Maps for the wallpaper transition: `sketch` draws the subject's outline with a pen and lets the rest bleed out, `spread` bleeds in from a few points. `install` sets up the cut-out (rembg in its own venv, about 900 MB) |
-| `dot-fm` | Actions behind the Dolphin service menus: video and PDF tools, copy path, rename, duplicates |
+| `dot-fm` | Actions behind the Dolphin service menus and Luciole scripts: video and PDF tools, copy path, rename, duplicates |
 | `dot-rgb [RRGGBB\|off]` | Paint RAM, mouse, board and ARGB headers (OpenRGB) plus the Logitech mouse/headset (Solaar) and the Epomaker HE75 Mag one colour; no argument = the dwl theme accent, which `dwl-theme apply` also sets |
 | `dot-lcd [FILE]` | Picture on the Thermalright cooler LCD (trcc-linux): no argument = the dwl theme's current static wallpaper cropped to the panel, or a per-theme file from `~/.config/dwl-theme/lcd.json`; GIFs are turned into MP4. `dwl-theme apply` calls it too |
 | `dot-panel [open]` | Desk panel for an old Android phone over USB (`adb reverse`, listens on 127.0.0.1 only): clock, Claude usage from the bar's cache, CPU/GPU/RAM, now playing, volume, storage health (disk use, NVMe temperature, smartd warnings, optional Tailscale NAS ping), a mic/camera-in-use light, theme picker and paged buttons in the dwl theme colours. Buttons run a fixed table of commands, extended in `~/.config/dot-panel/actions.json`; `open` shows it on the phone |

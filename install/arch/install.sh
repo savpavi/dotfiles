@@ -133,11 +133,17 @@ stage_link() {
     [[ -e "$dst/$(basename "$u")" ]] || run cp "$u" "$dst/"
   done
   [[ -e $HOME/.config/mimeapps.list ]] || run cp "$DOT/extras/mimeapps/desktop-apps.list" "$HOME/.config/mimeapps.list"
-  # Dolphin: right-click actions (KF6 only loads executable service menus) and folders open in it.
+  # Dolphin stays for its right-click actions (KF6 only loads executable service menus); folders open in Luciole.
   local sm="$HOME/.local/share/kio/servicemenus"
   run mkdir -p "$sm"
   for u in "$DOT"/extras/dolphin/*.desktop; do run install -m755 "$u" "$sm/"; done
-  run xdg-mime default org.kde.dolphin.desktop inode/directory
+  run xdg-mime default dev.noctalia.luciole.desktop inode/directory
+  # Luciole: the same actions as executable scripts in its "Scripts" menu (links into the repo;
+  # Luciole only lists them when the folder is not group/other writable).
+  local ls="${XDG_DATA_HOME:-$HOME/.local/share}/luciole/scripts"
+  run mkdir -p "$ls"
+  run chmod 700 "$ls"
+  for u in "$DOT"/extras/luciole/scripts/*; do run ln -sfn "$u" "$ls/"; done
   # Under Hyprland XDG_MENU_PREFIX was "hyprland-", for which no applications.menu exists, so KDE apps
   # find no applications and Dolphin's "Open With" is empty. Point that name at Plasma's menu.
   if [[ -e /etc/xdg/menus/plasma-applications.menu && ! -e $HOME/.config/menus/hyprland-applications.menu ]]; then

@@ -23,7 +23,7 @@ dosyaları izler, yeniden başlatma gerekmez. Ayrıca Obsidian snippet'i
 (Spotify sonraki açılışta görür) ve Telegram temasını (~/.config/dwl-theme/telegram/, bir kez
 elle seçilir, sonra kendisi yenilenir), Pear Desktop / YouTube Music CSS'ini
 (~/.config/dwl-theme/pear/, options.themes'e kendisi eklenir; açık uygulamaya 9334 portundan
-canlı verilir) ve tarayıcı eklentisini (~/.config/dwl-theme/browser/,
+canlı verilir), Luciole paletini (~/.config/luciole/colors.toml, canlı yenilenir) ve tarayıcı eklentisini (~/.config/dwl-theme/browser/,
 tarayıcıya bir kez "paketlenmemiş" olarak yüklenir; sayfalara --dwl-* değişkenlerini koyar) yazar. OpenRGB/Solaar ışıklarını da vurgu rengine
 boyar (bin/dot-rgb; openrgb-server.service yoksa sessizce geçer), soğutucu ekranına
 temanın duvarını koyar (bin/dot-lcd; trcc-daemon.service yoksa sessizce geçer).
@@ -456,6 +456,42 @@ def render_obsidian(t, name):
             pass
 
 
+# Luciole: ~/.config/luciole/colors.toml değişince açık pencereler kendiliğinden yenilenir.
+# Üç tablo da aynı paleti alır; böylece Luciole'ün Otomatik/Koyu/Açık seçimi fark etmez.
+LUCIOLE_COLORS = CFG / "luciole/colors.toml"
+
+
+def on_color(c):
+    """c zemininde okunur metin rengi."""
+    r, g, b = rgb(c)
+    return "#000000" if 0.299 * r + 0.587 * g + 0.114 * b > 150 else "#ffffff"
+
+
+def render_luciole(t, name):
+    if not LUCIOLE_COLORS.parent.is_dir():
+        return
+    c = app_palette(t)
+    bg, fg = c["bg"], c["fg"]
+    roles = {}
+    for role, col in (("primary", c["accent"]), ("secondary", c["blue"]), ("tertiary", c["cyan"]),
+                      ("error", c["red"])):
+        roles[role] = col
+        roles["on_" + role] = c["on_accent"] if role == "primary" else on_color(col)
+        roles[role + "_container"] = mix(col, bg, 0.72)
+        roles["on_" + role + "_container"] = fg
+    roles.update(
+        surface=bg, surface_container_low=mix(bg, fg, 0.03), surface_container=mix(bg, fg, 0.06),
+        surface_container_high=mix(bg, fg, 0.10), surface_container_highest=mix(bg, fg, 0.14),
+        on_surface=fg, on_surface_variant=c["muted"], outline_variant=c["border"],
+        hover=c["hover"], on_hover=fg, shadow="#000000", scrim="#000000")
+    body = "".join(f'{k} = "{v}"\n' for k, v in roles.items())
+    text = f"# dwl-theme: {name}. Elle düzenleme; tema değişince yeniden yazılır.\n"
+    text += "".join(f"\n[{tbl}]\n{body}" for tbl in ("colors", "dark", "light"))
+    tmp = LUCIOLE_COLORS.with_name(".colors.toml.tmp")
+    tmp.write_text(text)
+    tmp.replace(LUCIOLE_COLORS)
+
+
 def material_roles(t):
     """dwl paleti -> matugen/Material renk rolleri (DMS ve matugen-themes şablonları için)."""
     c, pal = app_palette(t), t["term"]["palette"]
@@ -835,7 +871,8 @@ def apply(tid, live=True):
             quiet("dunstctl", "reload", str(STATE / "dunstrc"))
         render_apps(all_[tid])
         name = all_[tid].get("name", tid)
-        for fn in (render_obsidian, render_discord, render_spotify, render_telegram, render_pear):
+        for fn in (render_obsidian, render_discord, render_spotify, render_telegram, render_pear,
+                   render_luciole):
             try:
                 fn(all_[tid], name)
             except OSError as e:

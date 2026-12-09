@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$(dirname "$(readlink -f "$0")")/../run" text/,application/x-shellscript,application/json,application/xml,application/toml,application/x-yaml @DOT@/bin/dot-fm nvim -- "$@"

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Luciole "Scripts" menüsü için ortak çalıştırıcı (extras/luciole/scripts/* buradan geçer).
+# Luciole menüyü dosya türüne göre süzmez; bu yüzden seçilenler burada türüne göre ayıklanır.
+#
+# Kullanım: run SÜZGEÇ KOMUT... -- DOSYA...
+#   SÜZGEÇ: all | dir | virgüllü MIME önekleri (video/  application/pdf  text/,application/json)
+#   KOMUT içinde @DOT@ dotfiles köküne, @BIN@ ~/.local/bin'e açılır.
+#   Hiç dosya seçilmediyse (boş alana sağ tık) "dir" süzgeci bulunulan klasörü kullanır.
+set -u
+DOT=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
+export PATH="$HOME/.local/bin:$PATH"
+filter=$1; shift
+cmd=()
+while (($#)) && [[ $1 != -- ]]; do
+  a=${1//@DOT@/$DOT}; cmd+=("${a//@BIN@/$HOME/.local/bin}"); shift
+done
+shift  # --
+(($# == 0)) && [[ $filter == dir ]] && set -- "$PWD"
+
+keep=()
+for f in "$@"; do
+  case $filter in
+    all) keep+=("$f"); continue ;;
+    dir) [[ -d $f ]] && keep+=("$f"); continue ;;
+  esac
+  mime=$(file -bL --mime-type -- "$f" 2>/dev/null)
+  IFS=, read -ra prefixes <<<"$filter"
+  for p in "${prefixes[@]}"; do
+    [[ $mime == "$p"* ]] && { keep+=("$f"); break; }
+  done
+done
+
+if ((${#keep[@]} == 0)); then
+  notify-send -a "Dosya işlemleri" -i dialog-information "Uygun dosya seçilmedi" \
+    "Bu işlem için seçim: $filter" 2>/dev/null
+  exit 0
+fi
+skipped=$(($# - ${#keep[@]}))
+((skipped > 0)) && notify-send -a "Dosya işlemleri" "$skipped dosya türü uymadığı için atlandı" 2>/dev/null
+exec "${cmd[@]}" "${keep[@]}"

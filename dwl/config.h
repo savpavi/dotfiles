@@ -188,7 +188,7 @@ static const Key keys[] = {
 	{ MODKEY,                    XKB_KEY_q,           spawn,            {.v = termcmd} },
 	{ WLR_MODIFIER_ALT,          XKB_KEY_space,       spawn,            {.v = menucmd} },
 	{ MODKEY,                    XKB_KEY_c,           killclient,       {0} },
-	{ MODKEY,                    XKB_KEY_e,           spawn,            SHCMD("dolphin") },
+	{ MODKEY,                    XKB_KEY_e,           spawn,            SHCMD("luciole") },
 	{ MODKEY,                    XKB_KEY_b,           focusorspawn,     APP("=brave-origin", "gtk-launch brave-origin") },
 	{ MODKEY,                    XKB_KEY_w,           spawn,            SHCMD("/home/savpavi/.local/bin/start-windows-looking-glass") },
 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_w,           spawn,            SHCMD("/home/savpavi/.local/bin/vm-camera") },
