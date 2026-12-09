@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+# dot-update — Arch güncelleme denetimi: bekleyen güncellemeler + bilinen zararlı AUR paketleri listesi.
+# Bar: bar/Tray.qml (düğme) + bar/Panel.qml ("update" paneli); bar önbelleği izler, saatte bir `check` çalıştırır.
+# Fikir ve kapı mantığı HANCORE-linux/quickshell-dots'tan (MIT) uyarlandı: qs-arch-update-check,
+# qs-arch-security-gate, qs-aur-blacklist-fetch. Liste yalnız ad olarak okunur, hiçbir zaman çalıştırılmaz.
+#
+# Kullanım: dot-update check   checkupdates + paru/yay -Qua, listeyle eşleştir, önbelleğe yaz, JSON bas
+#           dot-update status  önbellekteki son sonucu bas (yoksa check)
+#           dot-update list    zararlı paket listesini yenile (başarısızsa eskisi kalır, çıkış 1)
+#           dot-update run     etkileşimli güncelleme (terminalde): yeniden tara, listede paket varsa
+#                              durdur, onay al, sudo pacman -Syu; sonra AUR için paru/yay (PKGBUILD gözden geçir)
+#           dot-update open    run'ı yeni bir Alacritty penceresinde aç (bar bunu kullanır)
+#
+# Kararlar: listede olan paket = FAIL (run güncellemeyi yapmaz), AUR paketi = WARN (PKGBUILD'e bak),
+# resmi depo = OK. Liste eski (>7 gün), çok kısa ya da indirilemiyorsa "degraded": koruma belirsiz demektir.
+# Gerekli: pacman-contrib (checkupdates), jq, curl; isteğe bağlı paru veya yay, alacritty, libnotify.
+set -u -o pipefail
+
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/dwl-bar"
+CACHE="${DOT_UPDATE_CACHE:-$CACHE_DIR/updates.json}"
+DATA_DIR="${DOT_UPDATE_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/dot-update}"
+LIST="$DATA_DIR/aur-blacklist.txt"
+META="$LIST.meta.json"
+LOCAL_LIST="${XDG_CONFIG_HOME:-$HOME/.config}/dot-update/blacklist.local.txt"
+# Atomic Arch olayı (2026-06) için topluluğun tuttuğu liste ve daha küçük bir alt küme.
+PRIMARY_URL="${DOT_UPDATE_PRIMARY_URL:-https://md.archlinux.org/s/SxbqukK6IA/download}"
+SECONDARY_URL="${DOT_UPDATE_SECONDARY_URL:-https://gist.githubusercontent.com/quantenProjects/3f768dce7331618310f016d975bf8547/raw/packages}"
+MIN_COUNT="${DOT_UPDATE_MIN:-1500}"      # birincil kaynak en az bu kadar ad taşımalı
+MAX_COUNT=10000                          # absürt büyük liste de şüphelidir
+MAX_DROP_PCT=20                          # eski listeye göre bundan fazla küçülürse eskisi kalır
+STALE_DAYS=7
+REFRESH_SEC=86400                        # check, listeyi günde bir kendisi yeniler
+PKG_RE='^[a-zA-Z0-9][a-zA-Z0-9@._+-]*$'
+
+export PATH="$HOME/.local/bin:$PATH"
+WORK="$(mktemp -d -t dot-update.XXXXXX)" || exit 1
+trap 'rm -rf "$WORK"' EXIT
+die() { printf 'dot-update: %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 gerekli"; }
+count() { [ -r "$1" ] && grep -c . "$1" 2>/dev/null || echo 0; }
+sanitize() { tr -d '\042\047\140' | tr ' \t,' '\n\n\n' | grep -E "$PKG_RE" | sort -u; }
+aur_helper() { command -v paru 2>/dev/null || command -v yay 2>/dev/null || true; }
+
+write_meta() { # count degraded reason
+    local tmp
+    mkdir -p "$DATA_DIR"
+    tmp="$(mktemp "$META.XXXXXX")" || return 1
+    jq -nc --argjson n "$1" --argjson d "$2" --arg r "$3" --argjson t "$(date +%s)" \
+        '{updated: $t, count: $n, degraded: $d, reason: $r}' > "$tmp" && mv -f "$tmp" "$META"
+}
+
+cmd_list() {
+    need curl; need jq
+    local tmp n old reason=""
+    tmp="$(mktemp -d -p "$WORK")"
+    keep_old() {
+        printf 'dot-update: %s, önceki liste kalıyor\n' "$1" >&2
+        # Önceki iyi listenin zamanını koru; yalnız durumu "degraded" yap.
+        local prev; prev="$(jq -r '.updated // 0' "$META" 2>/dev/null || echo 0)"
+        write_meta "$(count "$LIST")" true "$1" && \
+            jq -c --argjson t "$prev" '.updated = $t' "$META" > "$META.tmp" && mv -f "$META.tmp" "$META"
+        return 1
+    }
+    curl -sfL --max-time 30 "$PRIMARY_URL" -o "$tmp/p.raw" || { keep_old "birincil liste indirilemedi"; return 1; }
+    sanitize < "$tmp/p.raw" > "$tmp/base"
+    n="$(count "$tmp/base")"
+    [ "$n" -ge "$MIN_COUNT" ] || { keep_old "birincil liste çok kısa ($n < $MIN_COUNT)"; return 1; }
+    [ "$n" -le "$MAX_COUNT" ] || { keep_old "birincil liste çok büyük ($n)"; return 1; }
+    cp "$tmp/base" "$tmp/cand"
+    # İkincil kaynak ve yerel ekler yalnız birleştirilir: bir ad hiçbir zaman listeden düşmez.
+    curl -sfL --max-time 30 "$SECONDARY_URL" 2>/dev/null | sanitize >> "$tmp/cand" || reason="ikincil liste indirilemedi"
+    [ -r "$LOCAL_LIST" ] && sanitize < "$LOCAL_LIST" >> "$tmp/cand"
+    sort -u -o "$tmp/cand" "$tmp/cand"
+    n="$(count "$tmp/cand")"
+    old="$(count "$LIST")"
+    if [ "$old" -gt 0 ] && [ $((n * 100)) -lt $((old * (100 - MAX_DROP_PCT))) ]; then
+        keep_old "yeni liste fazla küçüldü ($n / $old)"; return 1
+    fi
+    mkdir -p "$DATA_DIR"
+    cp "$tmp/cand" "$LIST.tmp" && mv -f "$LIST.tmp" "$LIST"
+    write_meta "$n" false "$reason"
+    printf 'dot-update: %s paket adı → %s\n' "$n" "$LIST" >&2
+}
+
+# Liste durumu: {count, date, stale, degraded, reason}
+list_state() {
+    local n updated=0 degraded=false reason="" now stale=false
+    n="$(count "$LIST")"
+    if [ -r "$META" ]; then
+        updated="$(jq -r '.updated // 0' "$META" 2>/dev/null || echo 0)"
+        degraded="$(jq -r '.degraded // false' "$META" 2>/dev/null || echo true)"
+        reason="$(jq -r '.reason // ""' "$META" 2>/dev/null)"
+    fi
+    now="$(date +%s)"
+    [ $(((now - updated) / 86400)) -gt "$STALE_DAYS" ] && { stale=true; degraded=true; [ -n "$reason" ] || reason="liste $STALE_DAYS günden eski"; }
+    [ "$n" -lt "$MIN_COUNT" ] && { degraded=true; [ -n "$reason" ] || reason="liste yok ya da çok kısa"; }
+    jq -nc --argjson n "$n" --argjson u "$updated" --argjson s "$stale" --argjson d "$degraded" --arg r "$reason" \
+        '{count: $n, date: (if $u > 0 then ($u | strftime("%Y-%m-%d")) else "" end), stale: $s, degraded: $d, reason: $r}'
+}
+
+# "ad eski -> yeni" satırlarını TSV'ye çevirir; bozuk satırları atlar.
+parse_updates() {
+    local name old arrow new rest
+    while read -r name old arrow new rest || [ -n "${name:-}" ]; do
+        [ -n "${name:-}" ] && [ "${arrow:-}" = "->" ] && [ -n "${new:-}" ] && [ -z "${rest:-}" ] || continue
+        [[ "$name" =~ $PKG_RE ]] || continue
+        printf '%s\t%s\t%s\n' "$name" "$old" "$new"
+    done
+}
+
+do_check() {
+    need checkupdates; need jq
+    local tmp rc=0 err="" helper updated=0
+    tmp="$(mktemp -d -p "$WORK")"
+    if [ -r "$META" ]; then updated="$(jq -r '.updated // 0' "$META" 2>/dev/null || echo 0)"; fi
+    if [ "${DOT_UPDATE_NO_FETCH:-0}" != 1 ] && [ $(($(date +%s) - updated)) -gt "$REFRESH_SEC" ]; then
+        cmd_list 2>/dev/null || true
+    fi
+    LC_ALL=C checkupdates > "$tmp/sys.raw" 2> "$tmp/sys.err" || rc=$?
+    case "$rc" in
+        0|2) ;;
+        *) err="checkupdates başarısız: $(head -n1 "$tmp/sys.err")" ;;
+    esac
+    parse_updates < "$tmp/sys.raw" > "$tmp/sys.tsv"
+    : > "$tmp/aur.tsv"
+    helper="$(aur_helper)"
+    if [ -n "$helper" ] && [ "${DOT_UPDATE_SKIP_AUR:-0}" != 1 ]; then
+        LC_ALL=C timeout 60 "$helper" -Qua 2>/dev/null | parse_updates > "$tmp/aur.tsv" || true
+    fi
+    { [ -r "$LIST" ] && grep -E "$PKG_RE" "$LIST"; [ -r "$LOCAL_LIST" ] && sanitize < "$LOCAL_LIST"; } 2>/dev/null \
+        | sort -u > "$tmp/list"
+    to_json() { # tsv source
+        jq -Rn --arg src "$2" --rawfile bad "$tmp/list" '
+            ($bad | split("\n") | map(select(length > 0)) | map({(.): true}) | add // {}) as $set
+            | [inputs | select(length > 0) | split("\t")
+               | {name: .[0], old: .[1], new: .[2], source: $src,
+                  verdict: (if $set[.[0]] then "FAIL" elif $src == "aur" then "WARN" else "OK" end)}]' < "$1"
+    }
+    mkdir -p "$(dirname "$CACHE")"
+    jq -n --argjson t "$(date +%s)" --arg err "$err" --argjson list "$(list_state)" \
+        --argjson sys "$(to_json "$tmp/sys.tsv" system)" --argjson aur "$(to_json "$tmp/aur.tsv" aur)" '
+        {checked: $t, error: $err, list: $list, system: $sys, aur: $aur,
+         total: (($sys + $aur) | length),
+         fail: ([$sys[], $aur[]] | map(select(.verdict == "FAIL")) | length)}' > "$CACHE.tmp" \
+        && mv -f "$CACHE.tmp" "$CACHE"
+}
+
+cmd_check() {
+    mkdir -p "$(dirname "$CACHE")"
+    # Aynı anda iki tarama checkupdates'in geçici veritabanında çakışır; biri sürüyorsa sonucunu bekle.
+    exec 9> "$CACHE.lock"
+    flock -w 180 9 || die "başka bir tarama sürüyor"
+    do_check
+    exec 9>&-
+    cat "$CACHE"
+}
+
+cmd_status() { if [ -r "$CACHE" ]; then cat "$CACHE"; else cmd_check; fi; }
+
+ask() { # soru → 0 evet
+    local a
+    printf '%s [e/H] ' "$1"
+    IFS= read -r a || return 1
+    case "${a,,}" in e|evet|y|yes) return 0 ;; *) return 1 ;; esac
+}
+
+cmd_run() {
+    local j fail total sys aur degraded reason helper
+    echo "Güncellemeler taranıyor..."
+    j="$(cmd_check)" || die "tarama başarısız"
+    [ -z "$(jq -r '.error' <<< "$j")" ] || die "$(jq -r '.error' <<< "$j")"
+    fail="$(jq -r '.fail' <<< "$j")"; total="$(jq -r '.total' <<< "$j")"
+    sys="$(jq -r '.system | length' <<< "$j")"; aur="$(jq -r '.aur | length' <<< "$j")"
+    degraded="$(jq -r '.list.degraded' <<< "$j")"; reason="$(jq -r '.list.reason' <<< "$j")"
+    echo
+    jq -r '(.system + .aur)[] | "  \(if .verdict == "FAIL" then "!! " elif .verdict == "WARN" then "?  " else "   " end)\(.name)  \(.old) -> \(.new)\(if .source == "aur" then "  (AUR)" else "" end)"' <<< "$j"
+    echo
+    printf 'Resmi depo: %s   AUR: %s   Zararlı listesinde: %s   Liste: %s ad (%s)\n' \
+        "$sys" "$aur" "$fail" "$(jq -r '.list.count' <<< "$j")" "$(jq -r '.list.date' <<< "$j")"
+    if [ "$fail" -gt 0 ]; then
+        echo
+        echo "DURDURULDU: '!!' işaretli paketler bilinen zararlı AUR paketleri listesinde."
+        echo "Güncellemeyi yapma; bu paketleri incele ya da kaldır."
+        return 1
+    fi
+    [ "$total" -gt 0 ] || { echo "Güncelleme yok."; return 0; }
+    if [ "$degraded" = true ]; then
+        echo
+        echo "UYARI: zararlı paket listesi güvenilir değil ($reason). AUR denetimi eksik kalır."
+        echo "Önce 'dot-update list' ile yenilemeyi dene."
+    fi
+    if [ "$sys" -gt 0 ]; then
+        echo
+        if ask "Resmi depodaki $sys paket için sudo pacman -Syu çalışsın mı?"; then
+            sudo pacman -Syu || echo "pacman hata ile bitti."
+        fi
+    fi
+    helper="$(aur_helper)"
+    if [ "$aur" -gt 0 ] && [ -n "$helper" ]; then
+        echo
+        echo "AUR paketleri ('?'): kurmadan önce PKGBUILD değişikliklerini oku. $(basename "$helper") farkları gösterir."
+        if ask "$(basename "$helper") -Sua çalışsın mı?"; then
+            "$helper" -Sua || echo "$(basename "$helper") hata ile bitti."
+        fi
+    fi
+    echo
+    echo "Yeniden taranıyor..."
+    cmd_check > /dev/null || true
+}
+
+cmd_open() {
+    command -v alacritty >/dev/null 2>&1 || die "alacritty gerekli"
+    setsid -f alacritty --class dot-update -T "Sistem güncellemesi" -e bash -c \
+        '"$1" run; echo; read -rsn1 -p "Kapatmak için bir tuşa bas..."' _ "$(readlink -f "$0")" >/dev/null 2>&1
+}
+
+case "${1:-status}" in
+    check) cmd_check ;;
+    status) cmd_status ;;
+    list) cmd_list ;;
+    run) cmd_run ;;
+    open) cmd_open ;;
+    -h|--help|help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) die "bilinmeyen komut: $1 (check|status|list|run|open)" ;;
+esac

@@ -1,4 +1,4 @@
-// Bardan açılan panel: tema seçici, bildirim merkezi ya da güç menüsü.
+// Bardan açılan panel: tema seçici, bildirim merkezi, güncellemeler, güç menüsü ve diğerleri.
 // Aynı anda yalnız biri açıktır; fare panelden çıkınca kendiliğinden kapanır.
 import QtQuick
 import Quickshell
@@ -27,7 +27,7 @@ PopupWindow {
     // Açıkken boyutu değişen popup bozuk çiziliyor (dwl/wlroots); bu yüzden içerik
     // her değiştiğinde popup kapanır, yeni boyutu alır ve yeniden açılır.
     readonly property bool wanted: kind !== "" && sh.panelScreen === output
-    readonly property int wantW: kind === "notif" ? 380 : kind === "drive" || kind === "send" || kind === "net" ? 320 : 260
+    readonly property int wantW: kind === "notif" ? 380 : kind === "drive" || kind === "send" || kind === "net" || kind === "update" ? 320 : 260
     readonly property int wantH: body.implicitHeight + 2 * pad
     property bool settled: false
     property int w: 260
@@ -448,6 +448,107 @@ PopupWindow {
                 visible: pop.kind === "send"
                 text: "LocalSend'i aç"
                 onActivated: pop.sh.sendCmd(["localsend"])
+            }
+
+            // --- Güncellemeler (bin/dot-update) ---
+            Item {
+                visible: pop.kind === "update"
+                width: body.width
+                height: pop.rowH
+                Label {
+                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: "Güncellemeler"
+                    font.bold: true
+                }
+                Label {
+                    anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    color: pop.m.match
+                    text: pop.sh.updateBusy ? "taranıyor…"
+                        : !pop.sh.updates ? "bilinmiyor"
+                        : pop.sh.updates.error !== "" ? "tarama hatası"
+                        : pop.sh.updateCount > 0 ? pop.sh.updateCount + " paket" : "güncel"
+                }
+            }
+            Repeater {
+                // Önce zararlı listesindekiler, sonra AUR paketleri; resmi depo yalnız sayı olarak.
+                model: pop.kind === "update" && pop.sh.updates
+                    ? pop.sh.updates.system.concat(pop.sh.updates.aur)
+                        .filter(p => p.verdict !== "OK")
+                        .sort((a, b) => (a.verdict === "FAIL" ? 0 : 1) - (b.verdict === "FAIL" ? 0 : 1))
+                        .slice(0, 8)
+                    : []
+                Item {
+                    id: updRow
+                    required property var modelData
+                    width: body.width
+                    height: 24
+                    Label {
+                        anchors { left: parent.left; leftMargin: 8; right: updTag.left; rightMargin: 6
+                                  verticalCenter: parent.verticalCenter }
+                        text: updRow.modelData.name + "  " + updRow.modelData.new
+                        font.pixelSize: 12
+                        font.bold: updRow.modelData.verdict === "FAIL"
+                        color: updRow.modelData.verdict === "FAIL" ? pop.m.match : pop.m.text
+                    }
+                    Label {
+                        id: updTag
+                        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        font.pixelSize: 12
+                        color: pop.m.match
+                        text: updRow.modelData.verdict === "FAIL" ? "zararlı listesinde" : "AUR · incele"
+                    }
+                }
+            }
+            Repeater {
+                model: pop.kind === "update" && pop.sh.updates ? [
+                    { k: "Resmi depo", v: pop.sh.updates.system.length + " paket" },
+                    { k: "AUR", v: pop.sh.updates.aur.length + " paket" },
+                    { k: "Zararlı listesi", v: pop.sh.updates.list.degraded
+                        ? "güvenilmez" : pop.sh.updates.list.count + " ad · " + pop.sh.updates.list.date },
+                    { k: "Son tarama", v: Qt.formatTime(new Date(pop.sh.updates.checked * 1000), "HH:mm") }
+                ] : []
+                Item {
+                    id: updInfo
+                    required property var modelData
+                    width: body.width
+                    height: 22
+                    Label {
+                        anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                        text: updInfo.modelData.k
+                        font.pixelSize: 12
+                        opacity: 0.8
+                    }
+                    Label {
+                        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        text: updInfo.modelData.v
+                        font.pixelSize: 12
+                    }
+                }
+            }
+            Label {
+                // Tarama hatası ya da listenin neden güvenilmediği
+                visible: pop.kind === "update" && pop.sh.updates !== null
+                    && (pop.sh.updates.error !== "" || pop.sh.updates.list.degraded)
+                width: body.width
+                leftPadding: 8
+                rightPadding: 8
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                font.pixelSize: 12
+                color: pop.m.match
+                text: !pop.sh.updates ? "" : pop.sh.updates.error !== "" ? pop.sh.updates.error : pop.sh.updates.list.reason
+            }
+            Rule { visible: pop.kind === "update" }
+            Entry {
+                visible: pop.kind === "update" && pop.sh.updateCount > 0
+                text: pop.sh.updates && pop.sh.updates.fail > 0 ? "Terminalde incele (güncelleme durur)" : "Güncelle (terminalde)"
+                onActivated: pop.sh.openUpdater()
+            }
+            Entry {
+                visible: pop.kind === "update"
+                text: "Şimdi denetle"
+                hint: pop.sh.updateBusy ? "…" : ""
+                onActivated: pop.sh.checkUpdates()
             }
 
             // --- Güç ---

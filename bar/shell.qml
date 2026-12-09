@@ -59,6 +59,7 @@ ShellRoot {
         if (kind === "drive") drivePoll.running = true;
         if (kind === "net") netPoll.running = true;
         if (kind === "send") phonePoll.running = true;
+        if (kind === "update" && (!updates || Date.now() / 1000 - updates.checked > 900)) checkUpdates();
     }
     function closePanel() { panelKind = ""; }
     function applyTheme(id) { themeRun.command = [themeBin, "apply", id]; themeRun.running = true; }
@@ -81,6 +82,9 @@ ShellRoot {
         const ps = Mpris.players.values;
         return ps.find(p => p.isPlaying) ?? (ps.length > 0 ? ps[0] : null);
     }
+    // Cava dalga formu: yalnız bir şey çalarken çalışır; 0-8 arası 8 çubuk (Media.qml çizer).
+    property var cava: []
+    readonly property bool cavaWanted: player !== null && player.isPlaying
     // Klavye düzeni: dwl etkin düzeni $XDG_RUNTIME_DIR/dwl-kblayout dosyasına yazar
     property string kb: ""
     // Ağ: { type: "ethernet"|"wifi"|"", name, ip, tailscale }
@@ -118,6 +122,15 @@ ShellRoot {
         || drive.syncs.some(s => s.state === "error")
     function driveCmd(args) { driveRun.command = [dotBin + "dot-drive"].concat(args); driveRun.running = true; }
     function sendCmd(args) { closePanel(); Quickshell.execDetached([dotBin + "dot-send"].concat(args)); }
+    // Arch güncellemeleri (dot-update): önbellek dosyası izlenir, tarama saatte bir yapılır.
+    // { checked, error, total, fail, list: {count, date, degraded, reason}, system: [...], aur: [...] }
+    property var updates: null
+    readonly property int updateCount: updates ? updates.total : 0
+    readonly property bool updateBad: updates !== null
+        && (updates.fail > 0 || updates.error !== "" || updates.list.degraded)
+    property bool updateBusy: false
+    function checkUpdates() { if (!updateCheck.running) updateCheck.running = true; }
+    function openUpdater() { closePanel(); Quickshell.execDetached([dotBin + "dot-update", "open"]); }
     property var cpuPrev: null
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property bool hasSink: sink !== null && sink.audio !== null
@@ -176,6 +189,19 @@ ShellRoot {
     }
     Process { id: driveRun; onExited: drivePoll.running = true }
 
+    Process {
+        id: cavaProc
+        running: root.cavaWanted
+        command: ["sh", "-c", "command -v cava >/dev/null || exit 0; "
+            + "c=\"${XDG_RUNTIME_DIR:-/tmp}/dwl-bar-cava.conf\"; "
+            + "printf '[general]\\nbars = 8\\nframerate = 25\\n[input]\\nmethod = pipewire\\n"
+            + "[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\n"
+            + "ascii_max_range = 8\\nbar_delimiter = 59\\nframe_delimiter = 10\\n' > \"$c\"; exec cava -p \"$c\""]
+        stdout: SplitParser {
+            onRead: line => root.cava = line.split(";").filter(x => x !== "").map(Number)
+        }
+        onRunningChanged: if (!running) root.cava = []
+    }
     FileView {
         path: Quickshell.env("XDG_RUNTIME_DIR") + "/dwl-kblayout"
         watchChanges: true
@@ -231,6 +257,22 @@ ShellRoot {
         id: claudeTimer
         interval: 300000; running: true; repeat: true; triggeredOnStart: true
         onTriggered: claudePoll.running = true
+    }
+    FileView {
+        path: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/dwl-bar/updates.json"
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: { try { root.updates = JSON.parse(text()); } catch (e) {} }
+    }
+    Process {
+        id: updateCheck
+        command: [root.dotBin + "dot-update", "check"]
+        onRunningChanged: root.updateBusy = running
+    }
+    Timer {
+        // Açılışta ağ hazır olsun diye ilk tarama 2 dk sonra, sonra saatte bir.
+        interval: 120000; running: true
+        onTriggered: { root.checkUpdates(); interval = 3600000; repeat = true; restart(); }
     }
     Process {
         id: phonePoll

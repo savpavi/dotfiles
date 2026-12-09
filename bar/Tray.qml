@@ -1,4 +1,4 @@
-// Barın üç panel düğmesi: tema, bildirimler, güç. Bütün düzenler bunu kullanır.
+// Barın panel düğmeleri: boşta kilit, ağ, Drive, telefon, güncellemeler, tema, bildirimler, güç. Bütün düzenler bunu kullanır.
 import QtQuick
 
 Grid {
@@ -10,7 +10,7 @@ Grid {
     property color fg: sh.b.fg
     property color active: sh.b.accent
 
-    columns: vertical ? 1 : 7
+    columns: vertical ? 1 : 8
     spacing: vertical ? 4 : 0
 
     component Btn: Item {
@@ -69,6 +69,12 @@ Grid {
         alert: tray.sh.driveBad
     }
     Btn { kind: "send"; glyph: "\u{F09D5}"; alert: false; opacity: tray.sh.phone.reachable ? 1 : 0.55 }
+    Btn {
+        kind: "update"
+        glyph: tray.sh.updateBad ? "\u{F0028}" : tray.sh.updateBusy ? "\u{F06B0}" : "\u{F03D7}"
+        badge: tray.sh.updateCount > 0 ? String(tray.sh.updateCount) : ""
+        alert: tray.sh.updateBad
+    }
     Btn { kind: "theme"; glyph: "\u{F03D8}" }
     Btn {
         kind: "notif"

@@ -13,7 +13,29 @@ Item {
     readonly property bool playing: player !== null && player.isPlaying
 
     visible: player !== null && (player.trackTitle ?? "") !== ""
-    implicitWidth: visible ? (glyphOnly ? height : Math.min(Math.ceil(metrics.advanceWidth), maxWidth) + 20) : 0
+    readonly property bool showWave: !glyphOnly && playing && sh.cava.length > 0
+    readonly property int waveW: showWave ? wave.implicitWidth + 8 : 0
+    implicitWidth: visible ? (glyphOnly ? height : Math.min(Math.ceil(metrics.advanceWidth), maxWidth) + 20 + waveW) : 0
+
+    // Cava çubukları (sh.cava, 0-8); metnin solunda, alttan büyür.
+    Row {
+        id: wave
+        visible: media.showWave
+        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+        height: Math.round(media.height * 0.5)
+        spacing: 2
+        Repeater {
+            model: media.sh.cava
+            Rectangle {
+                required property int modelData
+                anchors.bottom: parent.bottom
+                width: 2
+                height: Math.max(1, Math.round(wave.height * modelData / 8))
+                color: media.fg
+                opacity: 0.85
+            }
+        }
+    }
 
     // Doğal genişlik ayrı ölçülür; Text'in kendi implicitWidth'i elide ile döngüye giriyor.
     TextMetrics { id: metrics; font: label.font; text: label.text }
@@ -21,7 +43,8 @@ Item {
     Text {
         id: label
         anchors.centerIn: parent
-        width: media.glyphOnly ? implicitWidth : media.width - 20
+        anchors.horizontalCenterOffset: media.waveW / 2
+        width: media.glyphOnly ? implicitWidth : media.width - 20 - media.waveW
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
         font.family: media.glyphOnly ? "JetBrainsMono Nerd Font" : media.sh.b.font
