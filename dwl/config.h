@@ -59,6 +59,9 @@ static const Rule rules[] = {
 	{ "=brave-origin",         NULL,  1 << 0,  0,  "DP-1",  0 },  /* "=" tam eslesme: web app'ler (brave-origin-<site>-Default) haric */
 	{ "obsidian",              NULL,  1 << 4,  0,  "DP-3",  0 },
 	{ "mailcraft",             NULL,  1 << 4,  0,  "DP-1",  0 },
+	{ "jdownloader",           NULL,  1 << 3,  0,  "DP-1",  0 },  /* XWayland sinifi: org-jdownloader-update-launcher-JDLauncher */
+	{ "steam_app_",            NULL,  0,       0,  "DP-1",  0 },  /* Proton oyunlari (XWayland sinifi steam_app_<appid>) ASUS'ta acilir */
+	{ "steam_app_",            "Trainer", 0,   1,  "DP-3",  0 },  /* oyunun prefix'inde acilan trainer penceresi: LG'de, yuzer */
 	/* kucuk araclar dosenmesin */
 	{ "kcalc",                 NULL,  0,       1,  NULL,  0 },
 	{ "calculator",            NULL,  0,       1,  NULL,  0 },
