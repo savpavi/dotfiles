@@ -25,7 +25,7 @@ run() {
 }
 say() { printf '\n== %s\n' "$*"; }
 
-# Resmî depodaki paketler. brave-origin-bin AUR'da; burada kurulmaz.
+# Resmî depodaki paketler. helium-browser-bin ve brave-origin-bin AUR'da; burada kurulmaz.
 PKGS="wlroots0.20 scenefx wayland-protocols xorg-xwayland xorg-xrandr
 quickshell alacritty fuzzel dunst libnotify
 grim slurp satty wl-clipboard cliphist wtype wlopm
@@ -106,5 +106,5 @@ done
 
 say "Bitti"
 echo "Çıkış yapıp SDDM'de oturum olarak \"dwl\" seç."
-echo "Elle kurulanlar: brave-origin-bin (AUR), waywallen (Flatpak, hareketli duvar)."
+echo "Elle kurulanlar: helium-browser-bin + brave-origin-bin (AUR), waywallen (Flatpak, hareketli duvar)."
 echo "Her temayı denemek için: tests/themes.sh"

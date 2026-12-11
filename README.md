@@ -87,7 +87,7 @@ tests/themes.sh                         # every theme in a headless dwl session
 | `dot-panel [open]` | Desk panel for an old Android phone over USB (`adb reverse`, listens on 127.0.0.1 only): clock, Claude usage from the bar's cache, CPU/GPU/RAM, now playing, volume, storage health (disk use, NVMe temperature, smartd warnings, optional Tailscale NAS ping), a mic/camera-in-use light, theme picker and paged buttons in the dwl theme colours. Buttons run a fixed table of commands, extended in `~/.config/dot-panel/actions.json`; `open` shows it on the phone |
 | `dot-ocr` | Select a region, copy its text (tesseract) |
 | `dot-yakala [TEXT…\|--clipboard]` | Quick capture into a notes inbox (Super+I): type a note, or press Enter on an empty line to take the clipboard; a link becomes a reference note with the page title. The folder is machine-local (`DOT_YAKALA_DIR` or `~/.config/dot-yakala/dir`); clipboard content marked by a password manager or shaped like a secret is refused |
-| `dot-webapp Name https://url` | Create a Brave Origin web-app launcher (never overwrites) |
+| `dot-webapp Name https://url` | Create a Helium web-app launcher (never overwrites) |
 | `dot-resolve [FILE…]` | Prepare a video for DaVinci Resolve |
 | `dot-quicklook FILE` | Quick Look-style preview through GNOME Sushi |
 | `dot-spin` | Spinning ASCII Arch logo next to fastfetch |

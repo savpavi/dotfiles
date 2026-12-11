@@ -1,4 +1,4 @@
 # AUR packages (built with paru). Kept in the same packaging as on Fedora so restored data paths match.
-1password 1password-cli brave-origin-bin claude-desktop grok-bot-bin
+1password 1password-cli brave-origin-bin claude-desktop grok-bot-bin helium-browser-bin
 espanso-wayland heroic-games-launcher-bin bottles mergerfs xwaylandvideobridge
 protonplus czkawka-gui-bin

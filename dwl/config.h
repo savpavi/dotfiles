@@ -56,7 +56,7 @@ static const Rule rules[] = {
 	{ "vesktop",               NULL,  1 << 3,  0,  "DP-3",  0 },
 	{ "spotify",               NULL,  1 << 1,  0,  "DP-1",  0 },
 	{ "th-ch.youtube-music",   NULL,  1 << 1,  0,  "DP-1",  0 },  /* Pear Desktop (YouTube Music) */
-	{ "=brave-origin",         NULL,  1 << 0,  0,  "DP-1",  0 },  /* "=" tam eslesme: web app'ler (brave-origin-<site>-Default) haric */
+	{ "=helium",               NULL,  1 << 0,  0,  "DP-1",  0 },  /* "=" tam eslesme: web app'ler (chrome-<site>__-Default) haric */
 	{ "obsidian",              NULL,  1 << 4,  0,  "DP-3",  0 },
 	{ "mailcraft",             NULL,  1 << 4,  0,  "DP-1",  0 },
 	{ "jdownloader",           NULL,  1 << 3,  0,  "DP-1",  0 },  /* XWayland sinifi: org-jdownloader-update-launcher-JDLauncher */

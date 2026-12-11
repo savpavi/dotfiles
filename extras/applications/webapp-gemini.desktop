@@ -2,8 +2,8 @@
 Type=Application
 Version=1.0
 Name=Gemini
-Exec=brave-origin --disable-features=TouchpadOverscrollHistoryNavigation,OverscrollHistoryNavigation "--app=https://gemini.google.com/app"
-Icon=brave-origin
+Exec=helium-browser "--app=https://gemini.google.com/app"
+Icon=helium-browser
 Terminal=false
 Categories=Network;
 StartupNotify=true
