@@ -166,7 +166,7 @@ fi
 case "$host$path" in
     spankbang.com/*/playlist/*)
         if [ "$playlist" -eq 1 ]; then url="$(printf '%s' "$url" | sed -E 's#(spankbang\.com/[a-z0-9]+)-[a-z0-9]+/playlist/#\1/playlist/#')"
-        elif ! printf '%s' "$path" | grep -qE '^/[a-z0-9]+-[a-z0-9]+/playlist/'; then playlist=1; fi ;;
+        elif ! grep -qE '^/[a-z0-9]+-[a-z0-9]+/playlist/' <<<"$path"; then playlist=1; fi ;;
 esac
 
 mkdir -p "$LOG_DIR" "$VIDEO_DIR" "$GALLERY_DIR"
@@ -187,9 +187,30 @@ run_yt() {
         --no-simulate --print after_move:filepath "$url"
 }
 # İkinci emniyet: bir çağrı en fazla GRAB_MAX_FILES dosya ve GRAB_TIMEOUT süre (--force ile de geçerli).
+# Aynı siteye gallery-dl işleri sırayla gider (site başına kilit): art arda basılan kısayollar hız sınırını
+# birlikte tüketmesin. Süre, sıra beklerken değil kilit alındıktan sonra işler. X/Twitter hız sınırında
+# 15 dakikaya kadar bekletir, orada sınır GRAB_TIMEOUT_X (varsayılan 90m). X profillerinde dosya sınırı
+# GRAB_MAX_FILES_X (varsayılan 3000): --range var olan dosyaları da saydığından 300'de kalan profil
+# yeniden çalıştırınca da ilerlemiyordu. (12.12.2026)
 run_gallery() {
-    timeout "${GRAB_TIMEOUT:-20m}" gallery-dl "${cookie_args[@]}" --range "1-${GRAB_MAX_FILES:-300}" \
+    local limit="${GRAB_TIMEOUT:-20m}" max="${GRAB_MAX_FILES:-300}" rc
+    case "$host" in x.com | twitter.com) limit="${GRAB_TIMEOUT_X:-90m}" max="${GRAB_MAX_FILES_X:-3000}" ;; esac
+    exec 9>"$LOG_DIR/gallery-${host//[^A-Za-z0-9.]/_}.lock"
+    if ! flock -n 9; then
+        echo "== sırada: $host için önceki gallery-dl işi bekleniyor" >&2
+        ns -a Grab "${replace[@]}" "Sırada: $host" "Önceki indirme bitince başlayacak" >/dev/null 2>&1 || true
+        flock 9
+        ns -a Grab "${replace[@]}" -p "İndiriliyor…" "$host" >/dev/null 2>&1 || true
+    fi
+    timeout "$limit" gallery-dl "${cookie_args[@]}" --range "1-$max" \
         -d "$GALLERY_DIR" "$url"
+    rc=$?
+    if [ $rc -eq 124 ]; then
+        local why=""
+        grep -q 'rate limit' < <(tail -n 5 "$log") && why=" (hız sınırı beklenirken)"
+        echo "ERROR: zaman aşımı: $limit$why. Aynı linki yeniden çalıştırınca eksikler iner." >&2
+    fi
+    return $rc
 }
 
 # Son çare: iki araç da siteyi tanımıyorsa (ör. fileditchalbums.st) sayfadaki doğrudan dosya linklerini
@@ -227,7 +248,7 @@ for t in "${tools[@]}"; do
             # Çerezler okunamazsa (ör. anahtarlıkta bozuk kayıt: "Item does not exist!") yt-dlp
             # hiç denemeden çıkıyor; çerezsiz bir kez daha dene. (13.11.2026)
             if [ $rc -ne 0 ] && [ ${#cookie_args[@]} -gt 0 ] &&
-               tail -n 3 "$log" | grep -qiE 'Item does not exist|could not (find|decrypt)|cookie'; then
+               grep -qiE 'Item does not exist|could not (find|decrypt)|cookie' < <(tail -n 3 "$log"); then
                 echo "== yt: çerezler okunamadı, çerezsiz deneniyor" >>"$log"
                 cookie_args=()
                 out="$(run_yt 2>>"$log")"; rc=$?
