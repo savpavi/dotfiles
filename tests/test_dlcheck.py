@@ -45,6 +45,7 @@ class DlcheckTests(unittest.TestCase):
             self.assertIn('one (1).bin  (diskte yok)', out)
             self.assertIn('Tamamlanmamış: 1', out)
             self.assertIn('Son 24 saat: 0 indirme', out)
+            self.assertIn('Son 24 saatte diske gelen (her kaynak): 3 dosya', out)
             self.assertIn('a/clip.mp4.part', out)
             self.assertIn('Birebir aynı içerik: 1 grup (1 farklı klasörler arasında)', out)
             self.assertNotIn('other.bin', out)

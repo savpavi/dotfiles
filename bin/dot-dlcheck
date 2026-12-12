@@ -166,7 +166,7 @@ def cached(cache, kind, p, st, fn):
     return val
 
 
-def report_disk(do_hash):
+def report_disk(do_hash, recent=0):
     files, partial = [], []
     for root, dirs, names in os.walk(DL_DIR):
         dirs[:] = [d for d in dirs if not d.startswith('.')]
@@ -183,6 +183,24 @@ def report_disk(do_hash):
                 files.append((p, st))
     total = sum(st.st_size for _, st in files)
     print(f'\n== Klasör: {DL_DIR} — {len(files)} dosya, {human(total)}')
+
+    if recent:
+        # Kaynaktan bağımsız: geçmişe yazılmayan indirmeler (başka araç, gizli pencere) de görünür.
+        cutoff = time.time() - recent * 3600
+        folders = defaultdict(lambda: [0, 0, 0.0])
+        for p, st in files:
+            # ctime: gallery-dl/yt-dlp mtime'ı gönderi tarihine çeker, ctime diske yazıldığı an.
+            if st.st_ctime >= cutoff:
+                parts = Path(rel(p)).parts
+                f = folders[parts[0] if len(parts) > 1 else '(kök)']
+                f[0] += 1
+                f[1] += st.st_size
+                f[2] = max(f[2], st.st_ctime)
+        n = sum(f[0] for f in folders.values())
+        size = sum(f[1] for f in folders.values())
+        print(f'\n-- Son {recent} saatte diske gelen (her kaynak): {n} dosya, {human(size)}')
+        for name, (cnt, sz, last) in sorted(folders.items(), key=lambda kv: -kv[1][2]):
+            print(f'  {time.strftime("%Y-%m-%d %H:%M", time.localtime(last))}  {cnt:4}× {human(sz):>7}  {name}')
 
     print(f'\n-- Yarım kalmış dosya artığı: {len(partial)}')
     for p in sorted(partial):
@@ -248,7 +266,7 @@ def main():
     report_history(rows)
     if a.recent:
         report_recent(rows, a.recent)
-    report_disk(not a.no_hash)
+    report_disk(not a.no_hash, a.recent)
     print('\n("=" tutulacak en eski kopya, "+" fazlası. Hiçbir şey silinmedi.)')
 
 
