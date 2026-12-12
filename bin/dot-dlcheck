@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""dot-dlcheck — indirme takibi: tekrar indirmeler, yarım kalanlar, içerikçe aynı dosyalar.
+
+Yalnız rapor verir, hiçbir dosyayı silmez ya da taşımaz.
+
+Kaynaklar:
+  * Helium'un indirme geçmişi (userscript/Tampermonkey indirmeleri dahil): aynı URL'nin ya da
+    aynı dosya adının birden çok kez indirilmesi, iptal/yarıda kalan indirmeler.
+  * İndirme klasörü (varsayılan ~/Downloads): .crdownload/.part artıkları ve birebir aynı dosyalar
+    (boyut → baştan/sondan 1 MB örnek → tam sha1; hash'ler önbellekte, yalnız değişen dosya yeniden okunur).
+
+Kullanım: dot-dlcheck [--days N] [--source ext|browser|all] [--no-hash] [--dir DIR]
+Ortam: DOT_DLCHECK_HISTORY (History veritabanı), DOT_DLCHECK_DIR (taranan klasör).
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+HOME = Path.home()
+HISTORY = Path(os.environ.get('DOT_DLCHECK_HISTORY',
+                              HOME / '.config/net.imput.helium/Default/History'))
+DL_DIR = Path(os.environ.get('DOT_DLCHECK_DIR', HOME / 'Downloads'))
+CACHE = Path(os.environ.get('XDG_CACHE_HOME', HOME / '.cache')) / 'dot-dlcheck/hashes.json'
+SAMPLE = 1 << 20
+# Chromium WebKit zamanı: 1601-01-01'den beri mikro saniye.
+EPOCH_DELTA = 11644473600
+STATES = {0: 'sürüyor', 1: 'tamam', 2: 'iptal', 3: 'yarıda kesildi', 4: 'yarıda kesildi'}
+UNIQ = re.compile(r' \(\d+\)(?=\.[^.]+$|$)')   # Chromium'un "ad (1).jpg" eki
+
+
+def human(n):
+    for unit in ('B', 'K', 'M', 'G', 'T'):
+        if n < 1024 or unit == 'T':
+            return f'{n:.0f}{unit}' if unit == 'B' else f'{n:.1f}{unit}'
+        n /= 1024
+
+
+def when(webkit_us):
+    return time.strftime('%Y-%m-%d %H:%M', time.localtime(webkit_us / 1e6 - EPOCH_DELTA))
+
+
+def gone(p):
+    return '' if p and os.path.exists(p) else '  (diskte yok)'
+
+
+def rel(p):
+    try:
+        return str(Path(p).relative_to(DL_DIR))
+    except ValueError:
+        return str(p)
+
+
+def read_history(days, source):
+    if not HISTORY.is_file():
+        print(f'! Geçmiş bulunamadı: {HISTORY}')
+        return []
+    # immutable: tarayıcı açıkken kilide takılmadan salt okunur aç.
+    db = sqlite3.connect(f'file:{HISTORY}?mode=ro&immutable=1', uri=True)
+    q = '''select d.id, d.target_path, d.start_time, d.state, d.total_bytes,
+                  coalesce(d.by_ext_name, ''), coalesce(c.url, d.tab_url, '')
+           from downloads d
+           left join downloads_url_chains c on c.id = d.id and c.chain_index = 0'''
+    rows = db.execute(q).fetchall()
+    db.close()
+    cutoff = (time.time() - days * 86400 + EPOCH_DELTA) * 1e6 if days else 0
+    out = []
+    for r in rows:
+        if r[2] < cutoff:
+            continue
+        if source == 'ext' and not r[5]:
+            continue
+        if source == 'browser' and r[5]:
+            continue
+        out.append(dict(id=r[0], path=r[1], start=r[2], state=r[3], size=r[4], ext=r[5], url=r[6]))
+    return out
+
+
+def report_history(rows):
+    print(f'== Helium geçmişi: {len(rows)} indirme')
+    by_url = defaultdict(list)
+    by_name = defaultdict(list)
+    for r in rows:
+        if r['url']:
+            by_url[r['url']].append(r)
+        if r['path']:
+            by_name[UNIQ.sub('', Path(r['path']).name).lower()].append(r)
+
+    rep = {u: v for u, v in by_url.items() if len(v) > 1}
+    print(f'\n-- Aynı URL birden çok kez indirilmiş: {len(rep)}')
+    for u, v in sorted(rep.items(), key=lambda kv: -len(kv[1])):
+        print(f'  {len(v)}× {u}')
+        for r in v:
+            print(f'      {when(r["start"])}  {rel(r["path"])}{gone(r["path"])}')
+
+    names = {n: v for n, v in by_name.items()
+             if len(v) > 1 and len({r['url'] for r in v}) > 1}
+    print(f'\n-- Aynı dosya adı farklı linklerden: {len(names)}')
+    for n, v in sorted(names.items(), key=lambda kv: -len(kv[1])):
+        print(f'  {len(v)}× {n}')
+        for r in v:
+            print(f'      {when(r["start"])}  {rel(r["path"])}{gone(r["path"])}')
+
+    bad = [r for r in rows if r['state'] != 1]
+    print(f'\n-- Tamamlanmamış: {len(bad)}')
+    for r in sorted(bad, key=lambda r: r['start']):
+        print(f'  {when(r["start"])}  {STATES.get(r["state"], r["state"])}  {rel(r["path"]) or r["url"]}')
+
+
+def load_cache():
+    try:
+        return json.loads(CACHE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def sample_hash(p, size):
+    h = hashlib.sha1(str(size).encode())
+    with open(p, 'rb') as f:
+        h.update(f.read(SAMPLE))
+        if size > 2 * SAMPLE:
+            f.seek(-SAMPLE, os.SEEK_END)
+            h.update(f.read(SAMPLE))
+    return h.hexdigest()
+
+
+def full_hash(p):
+    h = hashlib.sha1()
+    with open(p, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 22), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def cached(cache, kind, p, st, fn):
+    key = f'{kind}:{p}'
+    hit = cache.get(key)
+    if hit and hit[0] == st.st_size and hit[1] == st.st_mtime_ns:
+        return hit[2]
+    val = fn()
+    cache[key] = [st.st_size, st.st_mtime_ns, val]
+    return val
+
+
+def report_disk(do_hash):
+    files, partial = [], []
+    for root, dirs, names in os.walk(DL_DIR):
+        dirs[:] = [d for d in dirs if not d.startswith('.')]
+        for n in names:
+            p = os.path.join(root, n)
+            if n.endswith(('.crdownload', '.part', '.ytdl')):
+                partial.append(p)
+                continue
+            try:
+                st = os.stat(p, follow_symlinks=False)
+            except OSError:
+                continue
+            if os.path.isfile(p) and not os.path.islink(p) and st.st_size > 0:
+                files.append((p, st))
+    total = sum(st.st_size for _, st in files)
+    print(f'\n== Klasör: {DL_DIR} — {len(files)} dosya, {human(total)}')
+
+    print(f'\n-- Yarım kalmış dosya artığı: {len(partial)}')
+    for p in sorted(partial):
+        print(f'  {rel(p)}')
+
+    if not do_hash:
+        return
+    by_size = defaultdict(list)
+    for p, st in files:
+        by_size[st.st_size].append((p, st))
+    cache = load_cache()
+    groups = defaultdict(list)
+    for size, items in by_size.items():
+        if len(items) < 2:
+            continue
+        by_sample = defaultdict(list)
+        for p, st in items:
+            try:
+                by_sample[cached(cache, 's', p, st, lambda: sample_hash(p, size))].append((p, st))
+            except OSError:
+                pass
+        for cands in by_sample.values():
+            if len(cands) < 2:
+                continue
+            for p, st in cands:
+                try:
+                    groups[(size, cached(cache, 'f', p, st, lambda: full_hash(p)))].append(p)
+                except OSError:
+                    pass
+    try:
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        live = {f'{k}:{p}' for p, _ in files for k in 'sf'}
+        CACHE.write_text(json.dumps({k: v for k, v in cache.items() if k in live}))
+    except OSError:
+        pass
+
+    dups = sorted((g for g in groups.items() if len(g[1]) > 1), key=lambda g: -g[0][0] * (len(g[1]) - 1))
+    waste = sum(size * (len(ps) - 1) for (size, _), ps in dups)
+    cross = sum(1 for _, ps in dups if len({Path(p).parent for p in ps}) > 1)
+    print(f'\n-- Birebir aynı içerik: {len(dups)} grup ({cross} farklı klasörler arasında), fazla kopya {human(waste)}')
+    for (size, _), ps in dups:
+        # İlk sıradaki en eski (mtime) kopya: tutulacak aday.
+        ps = sorted(ps, key=lambda p: os.stat(p).st_mtime)
+        print(f'  {human(size)} × {len(ps)}')
+        for i, p in enumerate(ps):
+            print(f'    {"=" if i == 0 else "+"} {rel(p)}')
+
+
+def main():
+    ap = argparse.ArgumentParser(description='İndirme takibi (yalnız rapor).')
+    ap.add_argument('--days', type=int, default=0, help='geçmişte yalnız son N gün (0 = hepsi)')
+    ap.add_argument('--source', choices=('ext', 'browser', 'all'), default='all',
+                    help='ext = yalnız eklenti/userscript indirmeleri, browser = elle indirilenler')
+    ap.add_argument('--no-hash', action='store_true', help='içerik karşılaştırmasını atla')
+    ap.add_argument('--dir', type=Path, help='taranacak klasör (varsayılan ~/Downloads)')
+    a = ap.parse_args()
+    global DL_DIR
+    if a.dir:
+        DL_DIR = a.dir.expanduser()
+    report_history(read_history(a.days, a.source))
+    report_disk(not a.no_hash)
+    print('\n("=" tutulacak en eski kopya, "+" fazlası. Hiçbir şey silinmedi.)')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except BrokenPipeError:
+        sys.exit(0)
