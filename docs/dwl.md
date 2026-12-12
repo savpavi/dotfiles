@@ -18,6 +18,8 @@ kısayollar ve autostart `$DWL_HOME` üzerinden çağırır.
 
 Uygulama, araç ve medya tuşları `dwl/keys.conf`'ta: dwl dosya kaydedilince yeniden okur, derleme gerekmez. Makineye özel ekler `~/.config/dwl/keys.conf`'a (depodakinden sonra okunur, aynı tuşu ezer). Okunamayan satır oturum günlüğüne `dwl: DOSYA:SATIR: kısayol satırı anlaşılmadı` yazar.
 
+Pencere kuralları (tag, ekran, yüzer/döşeli) ve `attach`/`mfact`/`nmaster` ayarları `dwl/rules.conf`'ta; biçim dosyanın başında. keys.conf gibi kaydedince yeniden okunur ve yalnız sonra açılan pencerelere uygulanır. `attach = bottom` yeni pencereyi ana alana değil yığının altına koyar. `config.h`'deki `rules[]` yalnız hiçbir `rules.conf` okunamazsa kullanılan yedektir. Okunamayan satır `dwl: DOSYA:SATIR: kural satırı anlaşılmadı` yazar.
+
 `dwl/dwl.c` ya da `dwl/config.h` değişince: `install/dwl.sh derle kur` (parola istemez, `~/.local/bin/dwl`'e kurar; `dwl-session` önce onu dener), sonra çıkış-giriş. Oturum dosyası ve `dwl-session` bağlantısı bir kez `install/dwl.sh sistem` ile kurulur.
 Bar (`bar/*.qml`), temalar ve `bin/` altındaki betikler değişince kurulum gerekmez; bar dosya
 kaydedilince kendini yeniden yükler.
@@ -148,9 +150,10 @@ sürümüne geçerken neyin nereden geldiğini bu tablo söyler (commit kimlikle
 | Monitör kuralında en yakın mod (`mode -2`), adaptive sync yalnız 1 ise | `monrule` çevresi | `27541db` |
 | tile/monocle için gap, gap=0'da tek çizgi kenarlık | `tile`, `monocle` | `27541db`, `bf914c7` |
 | Klavye düzenini dosyaya yazma | `kblayoutwrite` | `8fcef1d` |
-| Kurallar: çıkış adıyla monitör, harf duyarsız eşleşme, `=` tam eşleşme, `panel` | `applyrules`, `Rule` | `436216e`, `a0c3106` |
+| Kurallar: çıkış adıyla monitör, harf duyarsız eşleşme, `=` tam eşleşme, `panel`, `float -1` / `tile` = hep döşeli (sabit boyut ipucunu yok sayar, diyaloglar yüzer kalır; `client_is_dialog`) | `applyrules`, `Rule` | `436216e`, `a0c3106` |
 | Aç ya da git | `focusorspawn`, `APP()` | `a9cd591` |
 | Derlemesiz kısayollar (`keys.conf`, canlı izleme) | `rtkeyread`, `rtkeybinding`, `rtkeywatch`; `keypress`/`keyrepeat` önce bunlara bakar | 2026-12-09 |
+| Derlemesiz kurallar ve ayarlar (`rules.conf`: kurallar, `attach`, `mfact`, `nmaster`) | `rtruleread`, `rtrulefile`; `applyrules` önce `rtrules`'a bakar, `mapnotify` `attachbottom`'a göre ekler; izleme `rtkeyevent`'te | 2026-12-12 |
 | Kopan ekranın pencerelerini geri götürme | `restoremons`, `Client.origmon` | `85ace62` |
 | İmleç temasını canlı değiştirme | `cursorreload` | `27af7a6` |
 

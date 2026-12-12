@@ -45,38 +45,13 @@ static const char *const autostart[] = {
 	NULL /* terminate */
 };
 
+/* Kurallar dwl/rules.conf'ta: derlemesiz, kaydedince yeniden okunur. Bu liste yalnız
+ * rules.conf hiç okunamazsa kullanılan yedektir; uygulama kuralı buraya eklenmez. */
 static const Rule rules[] = {
-	/* app_id (buyuk/kucuk harf fark etmez, parca eslesir)   title  tags     float  ekran */
-	/* ASUS XG27ACS = DP-1, LG UltraGear = DP-3 */
-	{ "looking-glass-client",  NULL,  1 << 2,  0,  "DP-3",  0 },
-	{ "claude",                NULL,  1 << 0,  0,  "DP-3",  0 },
-	{ "telegram",              NULL,  1 << 1,  0,  "DP-3",  0 },
-	{ "dev.zed",               NULL,  1 << 3,  0,  "DP-3",  0 },
-	{ "discord",               NULL,  1 << 3,  0,  "DP-3",  0 },
-	{ "vesktop",               NULL,  1 << 3,  0,  "DP-3",  0 },
-	{ "spotify",               NULL,  1 << 1,  0,  "DP-1",  0 },
-	{ "th-ch.youtube-music",   NULL,  1 << 1,  0,  "DP-1",  0 },  /* Pear Desktop (YouTube Music) */
-	{ "=helium",               NULL,  1 << 0,  0,  "DP-1",  0 },  /* "=" tam eslesme: web app'ler (chrome-<site>__-Default) haric */
-	{ "obsidian",              NULL,  1 << 4,  0,  "DP-3",  0 },
-	{ "mailcraft",             NULL,  1 << 4,  0,  "DP-1",  0 },
-	{ "jdownloader",           NULL,  1 << 3,  0,  "DP-1",  0 },  /* XWayland sinifi: org-jdownloader-update-launcher-JDLauncher */
-	{ "steam_app_",            NULL,  0,       0,  "DP-1",  0 },  /* Proton oyunlari (XWayland sinifi steam_app_<appid>) ASUS'ta acilir */
-	{ "steam_app_",            "Trainer", 0,   1,  "DP-3",  0 },  /* oyunun prefix'inde acilan trainer penceresi: LG'de, yuzer */
-	/* kucuk araclar dosenmesin */
-	{ "kcalc",                 NULL,  0,       1,  NULL,  0 },
-	{ "calculator",            NULL,  0,       1,  NULL,  0 },
-	{ "qalculate",             NULL,  0,       1,  NULL,  0 },
+	/* app_id  title  tags  float(-1 = hep doseli)  ekran  panel */
 	{ "pavucontrol",           NULL,  0,       1,  NULL,  0 },
-	{ "pwvucontrol",           NULL,  0,       1,  NULL,  0 },
-	{ "solaar",                NULL,  0,       1,  NULL,  0 },
-	{ "nm-connection-editor",  NULL,  0,       1,  NULL,  0 },
-	{ "blueman",               NULL,  0,       1,  NULL,  0 },
-	{ "zenity",                NULL,  0,       1,  NULL,  0 },
-	{ "satty",                 NULL,  0,       1,  NULL,  0 },
 	{ "polkit",                NULL,  0,       1,  NULL,  0 },
 	{ "xdg-desktop-portal",    NULL,  0,       1,  NULL,  0 },
-	{ "kdeconnect",            NULL,  0,       1,  NULL,  0 },
-	{ "digup",                 NULL,  0,       1,  NULL,  1 },  /* panel: ortada, boyutunu izler, fare odagi calmaz */
 };
 
 /* layout(s) */

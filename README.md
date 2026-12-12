@@ -12,7 +12,7 @@ More screenshots are in [`docs/screenshots/`](docs/screenshots).
 
 | Path | What it holds |
 |---|---|
-| `dwl/` | The compositor: dwl v0.9 as a git subtree, with the ipc, monitorconfig, autostart, animation and scenefx patches and my own additions. `config.h` holds the keys and window rules |
+| `dwl/` | The compositor: dwl v0.9 as a git subtree, with the ipc, monitorconfig, autostart, animation and scenefx patches and my own additions. `config.h` holds the window management keys; app keys are in `keys.conf`, window rules in `rules.conf` |
 | `bar/` | The Quickshell bar: three layouts (strip, islands, rail), tray, panels, notifications centre, lock screen, static wallpaper with a drawn-in transition (`WallFx.qml` + shader), and a small C client for dwl's IPC |
 | `themes/` | One JSON file per theme: window manager, bar, terminal, menu, notifications, cursor, wallpapers |
 | `bin/dwl-*` | Session wrapper, autostart, theme switcher, key sheet, screenshot, clipboard, download |
@@ -44,6 +44,8 @@ git clone https://github.com/savpavi/dotfiles ~/dotfiles
 On a fresh Arch install, `install/arch/install.sh` does the whole machine (packages, AUR, Flatpaks, config links, services) and runs `dwl.sh` as one of its stages.
 
 App, tool and media keys live in `dwl/keys.conf` (`super+e = luciole`, `super+b = [app id] command` to focus an open window instead of starting another; ` ## label` shows in `dwl-keys`). dwl reloads it when it is saved, so no rebuild is needed. Machine-local additions and overrides go in `~/.config/dwl/keys.conf`, read after the repo file. Window management keys stay in `dwl/config.h`.
+
+Window rules live in `dwl/rules.conf` (`rule = telegram tag=2 mon=DP-3 tile`), together with `attach` (whether a new window takes the master area or goes to the bottom of the stack), `mfact` and `nmaster`. It is reloaded on save like `keys.conf`; rules apply to windows opened after that. `tile` keeps an app tiled even when it reports a fixed size, while its dialogs still float. Machine-local additions go in `~/.config/dwl/rules.conf`.
 
 After changing `dwl/dwl.c` or `dwl/config.h`: `install/dwl.sh derle kur` (no password: it installs to `~/.local/bin/dwl`, which `dwl-session` prefers), then log out and in. The bar, the themes and the scripts need no install; the bar reloads when a file is saved.
 

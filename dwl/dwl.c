@@ -289,6 +289,14 @@ typedef struct {
 	int panel; /* savpavi: launcher panel: centred, follows its own size, keeps focus from the pointer */
 } Rule;
 
+/* savpavi: rules and window settings read at runtime from dwl/rules.conf (see rtruleread) */
+static Rule *rtrules;
+static size_t nrtrules;
+static int rtrulesok;          /* a rules.conf was read: use rtrules instead of config.h rules */
+static int attachbottom;       /* new windows go to the end of the stack, not into the master area */
+static float rtmfact;          /* 0 = keep monrules */
+static int rtnmaster = -1;     /* -1 = keep monrules */
+
 typedef struct {
 	struct wlr_scene_tree *scene;
 
@@ -426,6 +434,7 @@ static const RtKey *rtkeybinding(uint32_t mods, xkb_keysym_t sym);
 static void rtkeyread(void);
 static void rtkeyrun(const RtKey *k);
 static void rtkeywatch(void);
+static void rtruleread(void);
 static void togglebar(const Arg *arg);
 static void togglefloating(const Arg *arg);
 static void togglefullscreen(const Arg *arg);
@@ -722,16 +731,24 @@ applyrules(Client *c)
 	/* rule matching */
 	const char *appid, *title;
 	uint32_t newtags = 0;
-	const Rule *r;
+	int forcetile = 0;
+	const Rule *r, *rbeg = rules, *rend = END(rules);
 	Monitor *mon = selmon, *m;
 
 	appid = client_get_appid(c);
 	title = client_get_title(c);
 
-	for (r = rules; r < END(rules); r++) {
+	if (rtrulesok) {
+		rbeg = rtrules;
+		rend = rtrules + nrtrules;
+	}
+	for (r = rbeg; r < rend; r++) {
 		if ((!r->title || cicontains(title, r->title))
 				&& (!r->id || cicontains(appid, r->id))) {
-			c->isfloating = r->isfloating;
+			/* savpavi: isfloating -1 = always tile, ignore the fixed-size hint
+			 * (Electron apps report one at map time); child dialogs still float */
+			forcetile = r->isfloating < 0;
+			c->isfloating = r->isfloating > 0;
 			c->ispanel = r->panel;
 			newtags |= r->tags;
 			if (r->mon)
@@ -741,7 +758,10 @@ applyrules(Client *c)
 		}
 	}
 
-	c->isfloating |= client_is_float_type(c);
+	if (forcetile)
+		c->isfloating = client_is_dialog(c);
+	else
+		c->isfloating |= client_is_float_type(c);
 	setmon(c, mon, newtags);
 }
 
@@ -1444,8 +1464,8 @@ createmon(struct wl_listener *listener, void *data)
 		if (!r->name || strstr(wlr_output->name, r->name)) {
 			m->m.x = r->x;
 			m->m.y = r->y;
-			m->mfact = r->mfact;
-			m->nmaster = r->nmaster;
+			m->mfact = rtmfact > 0 ? rtmfact : r->mfact;
+			m->nmaster = rtnmaster >= 0 ? rtnmaster : r->nmaster;
 			m->lt[0] = r->lt;
 			m->lt[1] = &layouts[LENGTH(layouts) > 1 && r->lt != &layouts[1]];
 			strncpy(m->ltsymbol, m->lt[m->sellt]->symbol, LENGTH(m->ltsymbol));
@@ -2441,7 +2461,7 @@ mapnotify(struct wl_listener *listener, void *data)
 	c->geom.height += 2 * c->bw;
 
 	/* Insert this client into client lists. */
-	wl_list_insert(&clients, &c->link);
+	wl_list_insert(attachbottom ? clients.prev : &clients, &c->link);
 	wl_list_insert(&fstack, &c->flink);
 
 	c->foreign_toplevel_handle = wlr_ext_foreign_toplevel_handle_v1_create(
@@ -3197,6 +3217,7 @@ setup(void)
 	themeread();
 	themewatch();
 	rtkeyread();
+	rtruleread();
 	rtkeywatch();
 	kblayoutwrite(0);
 	scene = wlr_scene_create();
@@ -3910,10 +3931,14 @@ rtkeyevent(int fd, uint32_t mask, void *data)
 		for (p = buf; p < buf + len; p += sizeof(*ev) + ev->len) {
 			ev = (const struct inotify_event *)p;
 			if (ev->len && !strcmp(ev->name, "keys.conf"))
-				hit = 1;
+				hit |= 1;
+			if (ev->len && !strcmp(ev->name, "rules.conf"))
+				hit |= 2;
 		}
-	if (hit)
+	if (hit & 1)
 		rtkeyread();
+	if (hit & 2)
+		rtruleread();
 	return 0;
 }
 
@@ -3942,6 +3967,181 @@ rtkeywatch(void)
 		return;
 	}
 	wl_event_loop_add_fd(event_loop, fd, WL_EVENT_READABLE, rtkeyevent, NULL);
+}
+
+/* savpavi: derlemesiz pencere kuralları ve ayarlar. Biçim dwl/rules.conf'un başında anlatılır.
+ * keys.conf ile aynı yerlerden okunur ve aynı izleyiciyle yenilenir: önce depodaki dosya,
+ * sonra ~/.config/dwl/rules.conf. Kurallarda sonra gelen eşleşme öncekini ezer.
+ * Hiçbir dosya okunamazsa config.h'deki rules[] kullanılır. */
+static void
+rtrulefree(Rule *v, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++) {
+		free((char *)v[i].id);
+		free((char *)v[i].title);
+		free((char *)v[i].mon);
+	}
+	free(v);
+}
+
+/* bir sonraki sözcüğü al; "tırnaklı" değerler boşluk içerebilir */
+static char *
+rtruletok(char **sp)
+{
+	char *s = *sp, *t;
+
+	while (*s == ' ' || *s == '\t')
+		s++;
+	if (!*s)
+		return NULL;
+	t = s;
+	for (; *s && *s != ' ' && *s != '\t'; s++)
+		if (*s == '"') {
+			memmove(s, s + 1, strlen(s));
+			while (*s && *s != '"')
+				s++;
+			if (!*s)
+				break;
+			memmove(s, s + 1, strlen(s));
+			s--;
+		}
+	if (*s)
+		*s++ = '\0';
+	*sp = s;
+	return t;
+}
+
+static int
+rtrulefile(const char *path, Rule **v, size_t *n, size_t *cap, int *attach, float *mfact, int *nmaster)
+{
+	char *line = NULL, *key, *val, *tok, *eq, *end;
+	size_t len = 0;
+	int lineno = 0, tag;
+	Rule r, *nv;
+	FILE *f;
+
+	if (!path[0] || !(f = fopen(path, "r")))
+		return 0;
+	while (getline(&line, &len, f) != -1) {
+		lineno++;
+		if ((tok = strchr(line, '#')))
+			*tok = '\0';
+		key = rtktrim(line);
+		if (!*key)
+			continue;
+		if (!(val = strchr(key, '=')))
+			goto bad;
+		*val++ = '\0';
+		key = rtktrim(key);
+		val = rtktrim(val);
+		if (!strcmp(key, "attach")) {
+			if (!strcmp(val, "bottom"))
+				*attach = 1;
+			else if (!strcmp(val, "top"))
+				*attach = 0;
+			else
+				goto bad;
+		} else if (!strcmp(key, "mfact")) {
+			*mfact = strtof(val, &end);
+			if (*end || *mfact < 0.1f || *mfact > 0.9f)
+				goto bad;
+		} else if (!strcmp(key, "nmaster")) {
+			*nmaster = (int)strtol(val, &end, 10);
+			if (*end || *nmaster < 0)
+				goto bad;
+		} else if (!strcmp(key, "rule")) {
+			memset(&r, 0, sizeof(r));
+			if (!(tok = rtruletok(&val)))
+				goto bad;
+			if (strcmp(tok, "*"))
+				r.id = tok;
+			while ((tok = rtruletok(&val))) {
+				if (!strcmp(tok, "float"))
+					r.isfloating = 1;
+				else if (!strcmp(tok, "tile"))
+					r.isfloating = -1;
+				else if (!strcmp(tok, "auto"))
+					r.isfloating = 0;
+				else if (!strcmp(tok, "panel"))
+					r.panel = 1;
+				else if ((eq = strchr(tok, '='))) {
+					*eq++ = '\0';
+					if (!strcmp(tok, "title"))
+						r.title = eq;
+					else if (!strcmp(tok, "mon"))
+						r.mon = eq;
+					else if (!strcmp(tok, "tag")) {
+						tag = (int)strtol(eq, &end, 10);
+						if (*end || tag < 1 || tag > TAGCOUNT)
+							goto bad;
+						r.tags |= 1u << (tag - 1);
+					} else
+						goto bad;
+				} else
+					goto bad;
+			}
+			if (*n == *cap) {
+				if (!(nv = realloc(*v, (*cap ? *cap * 2 : 32) * sizeof(**v))))
+					break;
+				*v = nv;
+				*cap = *cap ? *cap * 2 : 32;
+			}
+			r.id = r.id ? strdup(r.id) : NULL;
+			r.title = r.title ? strdup(r.title) : NULL;
+			r.mon = r.mon ? strdup(r.mon) : NULL;
+			(*v)[(*n)++] = r;
+		} else
+			goto bad;
+		continue;
+bad:
+		fprintf(stderr, "dwl: %s:%d: kural satırı anlaşılmadı\n", path, lineno);
+	}
+	free(line);
+	fclose(f);
+	return 1;
+}
+
+void
+rtruleread(void)
+{
+	char path[2][PATH_MAX + 16], *slash;
+	Rule *v = NULL;
+	size_t n = 0, cap = 0;
+	int i, ok = 0, attach = 0, nmaster = -1;
+	float mfact = 0;
+	Monitor *m;
+
+	for (i = 0; i < 2; i++) { /* keys.conf'un yanındaki rules.conf */
+		path[i][0] = '\0';
+		if (!rtkeypath[i][0] || !(slash = strrchr(rtkeypath[i], '/')))
+			continue;
+		snprintf(path[i], sizeof(path[i]), "%.*s/rules.conf", (int)(slash - rtkeypath[i]), rtkeypath[i]);
+	}
+	for (i = 0; i < 2; i++)
+		ok |= rtrulefile(path[i], &v, &n, &cap, &attach, &mfact, &nmaster);
+
+	rtrulefree(rtrules, nrtrules);
+	rtrules = v;
+	nrtrules = n;
+	rtrulesok = ok;
+	attachbottom = attach;
+	/* oran ve ana alan sayısı yalnız dosyada değişince uygulanır; Super+Ctrl ile yapılan
+	 * anlık ayarlar her kayıtta sıfırlanmasın */
+	if (mons.next && (mfact != rtmfact || nmaster != rtnmaster)) { /* açılışta ekranlar henüz yok */
+		wl_list_for_each(m, &mons, link) {
+			if (mfact > 0 && mfact != rtmfact)
+				m->mfact = mfact;
+			if (nmaster >= 0 && nmaster != rtnmaster)
+				m->nmaster = nmaster;
+			arrange(m);
+		}
+	}
+	rtmfact = mfact;
+	rtnmaster = nmaster;
+	fprintf(stderr, "dwl: %zu kural okundu%s, yeni pencere %s\n", n,
+			ok ? "" : " (rules.conf yok, config.h kuralları)", attach ? "yığının altına" : "ana alana");
 }
 
 void

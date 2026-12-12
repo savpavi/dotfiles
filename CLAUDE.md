@@ -12,6 +12,7 @@ The running session uses this checkout directly (`DWL_HOME`). Saving a file unde
 - The desktop is dwl only. The Hyprland and savpavi-shell side was removed on purpose; do not restore it or keep things compatible with it.
 - `dwl/` stays on the v0.9 release. Do not pull upstream `main` or propose an upgrade unless asked; `docs/dwl.md` records why.
 - App, tool and media keys belong in `dwl/keys.conf`; dwl reloads it on save, nothing to build. Only window management keys stay in `dwl/config.h`.
+- Window rules (tag, output, float/tile) and the `attach`, `mfact`, `nmaster` settings belong in `dwl/rules.conf`, reloaded on save the same way. The `rules[]` list in `config.h` is only a fallback for when no `rules.conf` can be read.
 - After changing `dwl/dwl.c` or `dwl/config.h`: build and test with headless dwl, then the owner runs `install/dwl.sh derle kur` (no password, installs `~/.local/bin/dwl`) and logs in again. Say so instead of logging out for them.
 - Units in `extras/systemd/` are copied to `~/.config/systemd/user`, not linked. When one changes, the installed copy must be updated too.
 

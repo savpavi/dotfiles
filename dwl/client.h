@@ -229,6 +229,24 @@ client_get_title(Client *c)
 	return c->surface.xdg->toplevel->title ? c->surface.xdg->toplevel->title : "broken";
 }
 
+/* savpavi: a dialog or child window, without the fixed-size guess; used by
+ * rules with isfloating -1 */
+static inline int
+client_is_dialog(Client *c)
+{
+#ifdef XWAYLAND
+	if (client_is_x11(c)) {
+		struct wlr_xwayland_surface *surface = c->surface.xwayland;
+		return surface->modal || surface->parent
+			|| wlr_xwayland_surface_has_window_type(surface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_DIALOG)
+			|| wlr_xwayland_surface_has_window_type(surface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_SPLASH)
+			|| wlr_xwayland_surface_has_window_type(surface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_TOOLBAR)
+			|| wlr_xwayland_surface_has_window_type(surface, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_UTILITY);
+	}
+#endif
+	return c->surface.xdg->toplevel->parent != NULL;
+}
+
 static inline int
 client_is_float_type(Client *c)
 {
