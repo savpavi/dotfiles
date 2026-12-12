@@ -73,7 +73,7 @@ tests/themes.sh                         # every theme in a headless dwl session
 | Command | Does |
 |---|---|
 | `dwl-grab` / `dot-grab` | Download the focused browser tab or the clipboard link: video sites via yt-dlp, galleries via gallery-dl, otherwise the direct file links on the page |
-| `dot-dlcheck [--days N] [--source ext\|browser\|all] [--no-hash]` | Report-only download check: from the Helium download history, files fetched twice (same URL or same name, including userscript downloads) and cancelled ones; in `~/Downloads`, leftover `.part`/`.crdownload` files and byte-identical copies (size, then a sampled hash, then a full hash; hashes are cached). Deletes nothing |
+| `dot-dlcheck [--days N] [--recent H] [--source ext\|browser\|all] [--no-hash]` | Report-only download check: from the Helium download history, files fetched twice (same URL or same name, including userscript downloads), cancelled ones and a per-folder summary of the last H hours (default 24); in `~/Downloads`, leftover `.part`/`.crdownload` files and byte-identical copies (size, then a sampled hash, then a full hash; hashes are cached). Deletes nothing |
 | `dwl-shot region\|edit\|screen` | Screenshot with grim/slurp, optionally edited in satty |
 | `dwl-clip` | Clipboard history (cliphist) in fuzzel |
 | `dwl-keys` | Key sheet generated from `dwl/config.h` (Super+K) |

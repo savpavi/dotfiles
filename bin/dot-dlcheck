@@ -9,7 +9,7 @@ Kaynaklar:
   * İndirme klasörü (varsayılan ~/Downloads): .crdownload/.part artıkları ve birebir aynı dosyalar
     (boyut → baştan/sondan 1 MB örnek → tam sha1; hash'ler önbellekte, yalnız değişen dosya yeniden okunur).
 
-Kullanım: dot-dlcheck [--days N] [--source ext|browser|all] [--no-hash] [--dir DIR]
+Kullanım: dot-dlcheck [--days N] [--recent SAAT] [--source ext|browser|all] [--no-hash] [--dir DIR]
 Ortam: DOT_DLCHECK_HISTORY (History veritabanı), DOT_DLCHECK_DIR (taranan klasör).
 """
 import argparse
@@ -80,6 +80,24 @@ def read_history(days, source):
             continue
         out.append(dict(id=r[0], path=r[1], start=r[2], state=r[3], size=r[4], ext=r[5], url=r[6]))
     return out
+
+
+def report_recent(rows, hours):
+    cutoff = (time.time() - hours * 3600 + EPOCH_DELTA) * 1e6
+    recent = [r for r in rows if r['start'] >= cutoff]
+    size = sum(max(r['size'] or 0, 0) for r in recent if r['state'] == 1)
+    print(f'\n-- Son {hours} saat: {len(recent)} indirme, {human(size)}')
+    folders = defaultdict(list)
+    for r in recent:
+        parts = Path(rel(r['path'])).parts if r['path'] else ()
+        folders[parts[0] if len(parts) > 1 else '(kök)'].append(r)
+    for name, v in sorted(folders.items(), key=lambda kv: -max(r['start'] for r in kv[1])):
+        ok = sum(r['state'] == 1 for r in v)
+        here = sum(1 for r in v if r['path'] and os.path.exists(r['path']))
+        sz = sum(max(r['size'] or 0, 0) for r in v if r['state'] == 1)
+        last = when(max(r['start'] for r in v))
+        extra = f', {len(v) - ok} bitmedi' if ok < len(v) else ''
+        print(f'  {last}  {len(v):4}× {human(sz):>7}  diskte {here}/{len(v)}{extra}  {name}')
 
 
 def report_history(rows):
@@ -218,13 +236,18 @@ def main():
     ap.add_argument('--days', type=int, default=0, help='geçmişte yalnız son N gün (0 = hepsi)')
     ap.add_argument('--source', choices=('ext', 'browser', 'all'), default='all',
                     help='ext = yalnız eklenti/userscript indirmeleri, browser = elle indirilenler')
+    ap.add_argument('--recent', type=int, default=24, metavar='SAAT',
+                    help='son SAAT saatin indirmelerini klasör klasör özetle (0 = kapalı, varsayılan 24)')
     ap.add_argument('--no-hash', action='store_true', help='içerik karşılaştırmasını atla')
     ap.add_argument('--dir', type=Path, help='taranacak klasör (varsayılan ~/Downloads)')
     a = ap.parse_args()
     global DL_DIR
     if a.dir:
         DL_DIR = a.dir.expanduser()
-    report_history(read_history(a.days, a.source))
+    rows = read_history(a.days, a.source)
+    report_history(rows)
+    if a.recent:
+        report_recent(rows, a.recent)
     report_disk(not a.no_hash)
     print('\n("=" tutulacak en eski kopya, "+" fazlası. Hiçbir şey silinmedi.)')
 
