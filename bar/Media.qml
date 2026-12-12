@@ -5,17 +5,22 @@ Item {
     id: media
     required property var sh
     property color fg: sh.b.fg
-    property color dim: sh.b.faded
+    // duraklatınca: yazı renginin solgunu (temanın "faded" rengi koyu temalarda okunmuyor)
+    property color dim: Qt.rgba(fg.r, fg.g, fg.b, 0.62)
+    property color waveColor: fg
     property int maxWidth: 300
     property bool glyphOnly: false // dikey ray: yalnız simge
 
     readonly property var player: sh.player
     readonly property bool playing: player !== null && player.isPlaying
 
-    visible: player !== null && (player.trackTitle ?? "") !== ""
+    // Sarmalayıcılar "visible" yerine buna bakar: gizli bir üstün içindeki öğe hep görünmez sayılır,
+    // görünürlüğe bağlanan kapsül bir kez kaybolunca geri gelmez.
+    readonly property bool hasTrack: player !== null && (player.trackTitle ?? "") !== ""
+    visible: hasTrack
     readonly property bool showWave: !glyphOnly && playing && sh.cava.length > 0
     readonly property int waveW: showWave ? wave.implicitWidth + 8 : 0
-    implicitWidth: visible ? (glyphOnly ? height : Math.min(Math.ceil(metrics.advanceWidth), maxWidth) + 20 + waveW) : 0
+    implicitWidth: hasTrack ? (glyphOnly ? height : Math.min(Math.ceil(metrics.advanceWidth), maxWidth) + 20 + waveW) : 0
 
     // Cava çubukları (sh.cava, 0-8); metnin solunda, alttan büyür.
     Row {
@@ -31,7 +36,7 @@ Item {
                 anchors.bottom: parent.bottom
                 width: 2
                 height: Math.max(1, Math.round(wave.height * modelData / 8))
-                color: media.fg
+                color: media.waveColor
                 opacity: 0.85
             }
         }

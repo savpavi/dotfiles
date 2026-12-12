@@ -1,4 +1,6 @@
-// Düz şerit: Mürekkep, Evangelion ve Monokrom. Blok tag'ler, başlık, sağda durum hücreleri.
+// Düz şerit: Mürekkep, Evangelion, Monokrom, Neon, Vesper, Yosun.
+// Sadeleştirilmiş mantık: parça açıkken medya, minimal telemetri (Claude + Ses; CPU/RAM/KB
+// yük veya değişimde ya da ‹ çekmecesi açılınca), gizli SysTray ve akıllı tepsi.
 import QtQuick
 
 Item {
@@ -12,6 +14,13 @@ Item {
     readonly property bool selected: st ? st.active === 1 : false
     readonly property int lineH: b.line ? 2 : 0
     readonly property int cellH: height - lineH
+    readonly property string monoFont: "JetBrainsMono Nerd Font"
+    property bool drawerOpen: false
+
+    readonly property color fgColor: b.fg
+    readonly property color mutedIcon: Qt.rgba(fgColor.r, fgColor.g, fgColor.b, 0.62)
+    readonly property color sepColor: Qt.rgba(fgColor.r, fgColor.g, fgColor.b, 0.14)
+    readonly property color hoverBg: Qt.rgba(fgColor.r, fgColor.g, fgColor.b, 0.10)
 
     component Cell: Text {
         color: strip.b.fg
@@ -77,9 +86,12 @@ Item {
             }
         }
 
+        // Düzen simgesi: varsayılan []= iken sakin; monocle veya çekmece açıkken görünür
         Cell {
-            text: strip.st ? strip.st.layout : ""
-            color: strip.b.line || strip.b.faded
+            readonly property string sym: strip.st ? strip.st.layout : ""
+            visible: sym !== "" && (sym !== "[]=" || strip.drawerOpen)
+            text: sym
+            color: strip.b.line || strip.mutedIcon
             MouseArea {
                 anchors.fill: parent
                 onClicked: strip.sh.cycleLayout(strip.output, strip.st ? strip.st.layout : "")
@@ -90,7 +102,7 @@ Item {
     Cell {
         anchors.left: left.right
         anchors.right: right.left
-        leftPadding: 4
+        leftPadding: 10
         elide: Text.ElideRight
         text: strip.st ? strip.st.title : ""
         color: strip.selected ? strip.b.title : strip.b.faded
@@ -101,41 +113,214 @@ Item {
         anchors.right: parent.right
         height: strip.cellH
 
-        Media { sh: strip.sh; height: strip.cellH; fg: strip.b.fg; dim: strip.b.faded }
-        Cell {
+        // Medya: parça açıkken görünür; duraklatınca soluk kalır, tıklayıp sürdürülebilir
+        Item {
+            readonly property bool playing: strip.sh.player !== null && strip.sh.player.isPlaying
+            visible: mediaItem.hasTrack
+            width: visible ? mediaItem.implicitWidth : 0
+            height: strip.cellH
+
+            Media {
+                id: mediaItem
+                sh: strip.sh
+                height: strip.cellH
+                fg: strip.b.fg
+                waveColor: strip.b.accent
+            }
+        }
+
+        // Claude kullanım limiti
+        Item {
             visible: strip.sh.claude5h >= 0
-            text: "claude " + strip.sh.claudeText(" · ")
-            color: strip.sh.claudeMax >= 80 ? strip.b.accent : strip.b.fg
+            width: visible ? claudeRow.implicitWidth + 16 : 0
+            height: strip.cellH
+
+            Row {
+                id: claudeRow
+                anchors.centerIn: parent
+                spacing: 4
+                Text {
+                    text: "\u{F0AE2}"
+                    font.family: strip.monoFont
+                    font.pixelSize: strip.b.fontPx + 1
+                    color: strip.sh.claudeMax >= 80 ? strip.b.urgent : strip.b.accent
+                    height: strip.cellH
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Text {
+                    text: strip.sh.claudeText("·")
+                    font.family: strip.b.font
+                    font.pixelSize: strip.b.fontPx
+                    color: strip.sh.claudeMax >= 80 ? strip.b.urgent : strip.b.fg
+                    height: strip.cellH
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
             MouseArea {
                 anchors.fill: parent
                 onClicked: strip.sh.togglePanel("claude", strip.output)
             }
         }
-        SysTray { win: strip.win; cell: strip.cellH }
-        Cell {
+
+        // CPU (çekmece açıkken veya yük >= %75)
+        Item {
+            visible: strip.drawerOpen || strip.sh.cpu >= 75
+            width: visible ? cpuRow.implicitWidth + 16 : 0
+            height: strip.cellH
+
+            Row {
+                id: cpuRow
+                anchors.centerIn: parent
+                spacing: 4
+                Text {
+                    text: "\u{F035B}"
+                    font.family: strip.monoFont
+                    font.pixelSize: strip.b.fontPx + 1
+                    color: strip.sh.cpu >= 85 ? strip.b.urgent : strip.mutedIcon
+                    height: strip.cellH
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Text {
+                    text: strip.sh.cpu + "%"
+                    font.family: strip.b.font
+                    font.pixelSize: strip.b.fontPx
+                    color: strip.sh.cpu >= 85 ? strip.b.urgent : strip.b.fg
+                    height: strip.cellH
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+
+        // RAM (çekmece açıkken veya bellek >= %85)
+        Item {
+            visible: strip.drawerOpen || strip.sh.ram >= 85
+            width: visible ? ramRow.implicitWidth + 16 : 0
+            height: strip.cellH
+
+            Row {
+                id: ramRow
+                anchors.centerIn: parent
+                spacing: 4
+                Text {
+                    text: "\u{EFC5}"
+                    font.family: strip.monoFont
+                    font.pixelSize: strip.b.fontPx + 1
+                    color: strip.sh.ram >= 90 ? strip.b.urgent : strip.mutedIcon
+                    height: strip.cellH
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Text {
+                    text: strip.sh.ram + "%"
+                    font.family: strip.b.font
+                    font.pixelSize: strip.b.fontPx
+                    color: strip.sh.ram >= 90 ? strip.b.urgent : strip.b.fg
+                    height: strip.cellH
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+
+        // Ses
+        Item {
             visible: strip.sh.hasSink
-            text: strip.sh.muted ? "ses --" : "ses " + strip.sh.volume
-            color: strip.sh.muted ? strip.b.faded : strip.b.fg
+            width: visible ? volRow.implicitWidth + 16 : 0
+            height: strip.cellH
+
+            Row {
+                id: volRow
+                anchors.centerIn: parent
+                spacing: 4
+                Text {
+                    text: strip.sh.muted ? "\u{F0581}"
+                        : strip.sh.volume === 0 ? "\u{F057F}"
+                        : strip.sh.volume < 50 ? "\u{F0580}"
+                        : "\u{F057E}"
+                    font.family: strip.monoFont
+                    font.pixelSize: strip.b.fontPx + 1
+                    color: strip.sh.muted ? strip.mutedIcon : strip.b.fg
+                    height: strip.cellH
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Text {
+                    text: strip.sh.muted ? "--" : String(strip.sh.volume)
+                    font.family: strip.b.font
+                    font.pixelSize: strip.b.fontPx
+                    color: strip.sh.muted ? strip.mutedIcon : strip.b.fg
+                    height: strip.cellH
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
             MouseArea {
                 anchors.fill: parent
                 onClicked: strip.sh.toggleMute()
                 onWheel: ev => strip.sh.nudgeVolume(ev.angleDelta.y > 0)
             }
         }
+
+        // Klavye düzeni (tr dışında ya da çekmece açıkken)
         Cell {
-            text: "cpu " + strip.sh.cpu + "%"
-            color: strip.sh.cpu >= 85 ? strip.b.accent : strip.b.fg
+            visible: strip.sh.kb !== "" && (strip.drawerOpen || strip.sh.kb !== "tr")
+            text: strip.sh.kb.toUpperCase()
+            font.bold: strip.sh.kb !== "tr"
+            color: strip.sh.kb === "tr" ? strip.mutedIcon : strip.b.accent
         }
-        Cell {
-            text: "ram " + strip.sh.ram + "%"
-            color: strip.sh.ram >= 90 ? strip.b.accent : strip.b.fg
+
+        Rectangle {
+            width: 1; height: 12
+            anchors.verticalCenter: parent.verticalCenter
+            color: strip.sepColor
         }
-        Cell {
-            visible: strip.sh.kb !== ""
-            text: strip.sh.kb
-            color: strip.sh.kb === "tr" ? strip.b.fg : strip.b.accent
+
+        // Çekmece düğmesi: SysTray + sessiz Tray + CPU/RAM/KB açıp kapatır
+        Item {
+            width: 26
+            height: strip.cellH
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 3
+                radius: 3
+                color: drawerMa.containsMouse || strip.drawerOpen ? strip.hoverBg : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
+            }
+            Text {
+                anchors.centerIn: parent
+                text: strip.drawerOpen ? "\u{F0142}" : "\u{F0141}"
+                font.family: strip.monoFont
+                font.pixelSize: strip.b.fontPx + 1
+                color: strip.drawerOpen ? strip.b.accent : strip.b.fg
+                opacity: strip.drawerOpen || drawerMa.containsMouse ? 0.95 : 0.55
+            }
+            MouseArea {
+                id: drawerMa
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: strip.drawerOpen = !strip.drawerOpen
+            }
         }
-        Tray { sh: strip.sh; output: strip.output; cell: strip.cellH }
+
+        // SysTray yalnız çekmece açıkken görünür
+        Item {
+            visible: strip.drawerOpen && sysTray.visible
+            width: visible ? sysTray.implicitWidth : 0
+            height: strip.cellH
+
+            SysTray {
+                id: sysTray
+                win: strip.win
+                cell: strip.cellH
+            }
+        }
+
+        Tray {
+            sh: strip.sh
+            output: strip.output
+            cell: strip.cellH
+            compact: true
+            showToggle: false
+            expanded: strip.drawerOpen
+        }
+
         Rectangle {
             height: strip.cellH
             width: clockText.implicitWidth

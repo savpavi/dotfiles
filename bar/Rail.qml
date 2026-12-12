@@ -1,4 +1,6 @@
-// Solda dikey ray: Fener. Üstte tag'ler, ortada dikey başlık, altta durum ve saat.
+// Solda dikey ray: Fener, Kar, Rosé Pine.
+// Sadeleştirilmiş mantık: parça açıkken medya, minimal telemetri (Claude + Ses; CPU/RAM/KB
+// yük veya değişimde ya da çekmece açılınca), gizli SysTray ve akıllı tepsi.
 import QtQuick
 
 Item {
@@ -11,6 +13,10 @@ Item {
     readonly property var st: sh.outputs[output] ?? null
     readonly property bool selected: st ? st.active === 1 : false
     readonly property int cell: width - 16
+    property bool drawerOpen: false
+
+    readonly property color fgColor: b.title
+    readonly property color hoverBg: Qt.rgba(fgColor.r, fgColor.g, fgColor.b, 0.12)
 
     component Label: Text {
         color: rail.b.fg
@@ -79,9 +85,12 @@ Item {
             }
         }
 
+        // Düzen simgesi: varsayılan []= iken sakin; monocle veya çekmece açıkken görünür
         Label {
+            readonly property string sym: rail.st ? rail.st.layout : ""
+            visible: sym !== "" && (sym !== "[]=" || rail.drawerOpen)
             topPadding: 6
-            text: rail.st ? rail.st.layout : ""
+            text: sym
             color: rail.b.faded
             font.pixelSize: rail.b.fontPx - 2
             MouseArea {
@@ -114,11 +123,29 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 10
         width: parent.width
-        spacing: 10
+        spacing: 8
+
+        // Medya: parça açıkken görünür; duraklatınca soluk kalır, tıklayıp sürdürülebilir
+        Item {
+            readonly property bool playing: rail.sh.player !== null && rail.sh.player.isPlaying
+            visible: mediaItem.hasTrack
+            width: rail.width
+            height: visible ? rail.cell : 0
+
+            Media {
+                id: mediaItem
+                sh: rail.sh
+                glyphOnly: true
+                width: rail.width
+                height: rail.cell
+                fg: rail.b.accent
+                dim: rail.b.title
+            }
+        }
 
         Label {
             visible: rail.sh.claude5h >= 0
-            text: "cl\n" + rail.sh.claude5h + (rail.sh.claude7d >= 0 ? "\n" + rail.sh.claude7d : "")
+            text: "\u{F0AE2}\n" + rail.sh.claude5h + (rail.sh.claude7d >= 0 ? "\n" + rail.sh.claude7d : "")
             lineHeight: 0.95
             font.pixelSize: rail.b.fontPx - 2
             color: rail.sh.claudeMax >= 80 ? rail.b.urgent : rail.b.title
@@ -127,18 +154,23 @@ Item {
                 onClicked: rail.sh.togglePanel("claude", rail.output)
             }
         }
-        Media {
-            sh: rail.sh; glyphOnly: true
-            width: rail.width; height: rail.cell
-            fg: rail.b.accent; dim: rail.b.title
+        Label {
+            visible: rail.drawerOpen || rail.sh.cpu >= 75
+            text: "cpu\n" + rail.sh.cpu
+            lineHeight: 0.95
+            font.pixelSize: rail.b.fontPx - 2
+            color: rail.sh.cpu >= 85 ? rail.b.urgent : rail.b.title
         }
-        SysTray {
-            win: rail.win; vertical: true; cell: rail.cell
-            anchors.horizontalCenter: parent.horizontalCenter
+        Label {
+            visible: rail.drawerOpen || rail.sh.ram >= 85
+            text: "ram\n" + rail.sh.ram
+            lineHeight: 0.95
+            font.pixelSize: rail.b.fontPx - 2
+            color: rail.sh.ram >= 90 ? rail.b.urgent : rail.b.title
         }
         Label {
             visible: rail.sh.hasSink
-            text: rail.sh.muted ? "ses\n--" : "ses\n" + rail.sh.volume
+            text: (rail.sh.muted ? "\u{F0581}\n--" : "\u{F057E}\n" + rail.sh.volume)
             lineHeight: 0.95
             font.pixelSize: rail.b.fontPx - 2
             color: rail.sh.muted ? rail.b.faded : rail.b.title
@@ -149,25 +181,62 @@ Item {
             }
         }
         Label {
-            text: "cpu\n" + rail.sh.cpu
-            lineHeight: 0.95
-            font.pixelSize: rail.b.fontPx - 2
-            color: rail.sh.cpu >= 85 ? rail.b.urgent : rail.b.title
-        }
-        Label {
-            text: "ram\n" + rail.sh.ram
-            lineHeight: 0.95
-            font.pixelSize: rail.b.fontPx - 2
-            color: rail.sh.ram >= 90 ? rail.b.urgent : rail.b.title
-        }
-        Label {
-            visible: rail.sh.kb !== ""
-            text: rail.sh.kb
+            visible: rail.sh.kb !== "" && (rail.drawerOpen || rail.sh.kb !== "tr")
+            text: rail.sh.kb.toUpperCase()
             font.pixelSize: rail.b.fontPx - 2
             color: rail.sh.kb === "tr" ? rail.b.title : rail.b.accent
         }
+
+        // Çekmece düğmesi: SysTray + sessiz Tray + CPU/RAM/KB açıp kapatır
+        Item {
+            width: rail.width
+            height: rail.cell
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: rail.cell; height: rail.cell
+                radius: 4
+                color: drawerMa.containsMouse || rail.drawerOpen ? rail.hoverBg : "transparent"
+                Behavior on color { ColorAnimation { duration: 120 } }
+            }
+            Text {
+                anchors.centerIn: parent
+                text: rail.drawerOpen ? "\u{F0140}" : "\u{F0143}"
+                font.family: "JetBrainsMono Nerd Font"
+                font.pixelSize: rail.b.fontPx + 1
+                color: rail.drawerOpen ? rail.b.accent : rail.b.title
+                opacity: rail.drawerOpen || drawerMa.containsMouse ? 0.95 : 0.6
+            }
+            MouseArea {
+                id: drawerMa
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: rail.drawerOpen = !rail.drawerOpen
+            }
+        }
+
+        // SysTray yalnız çekmece açıkken görünür
+        Item {
+            visible: rail.drawerOpen && sysTray.visible
+            width: rail.width
+            height: visible ? sysTray.implicitHeight : 0
+
+            SysTray {
+                id: sysTray
+                win: rail.win
+                vertical: true
+                cell: rail.cell
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+        }
+
         Tray {
-            sh: rail.sh; output: rail.output; vertical: true
+            sh: rail.sh
+            output: rail.output
+            vertical: true
+            compact: true
+            showToggle: false
+            expanded: rail.drawerOpen
             cell: rail.cell
             anchors.horizontalCenter: parent.horizontalCenter
             fg: rail.b.title

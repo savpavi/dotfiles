@@ -10,8 +10,10 @@
     "anim": 260
   },
   "bar": {
-    "layout": "strip",
-    "size": 26,
+    "layout": "islands",
+    "size": 30,
+    "margin": 8,
+    "radius": 15,
     "font": "JetBrainsMono Nerd Font",
     "fontPx": 13,
     "bg": "#1B1A17",

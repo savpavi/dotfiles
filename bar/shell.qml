@@ -77,10 +77,11 @@ ShellRoot {
     property var outputs: ({})
     property int cpu: 0
     property int ram: 0
-    // Çalan parça: önce çalan oynatıcı, yoksa ilk oynatıcı
+    // Çalan parça: önce çalan oynatıcı, yoksa parça başlığı olan (tarayıcılar boş oynatıcı da açar), yoksa ilki
     readonly property var player: {
         const ps = Mpris.players.values;
-        return ps.find(p => p.isPlaying) ?? (ps.length > 0 ? ps[0] : null);
+        return ps.find(p => p.isPlaying) ?? ps.find(p => (p.trackTitle ?? "") !== "")
+            ?? (ps.length > 0 ? ps[0] : null);
     }
     // Cava dalga formu: yalnız bir şey çalarken çalışır; 0-8 arası 8 çubuk (Media.qml çizer).
     property var cava: []

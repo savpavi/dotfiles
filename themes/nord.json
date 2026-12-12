@@ -10,9 +10,11 @@
     "anim": 260
   },
   "bar": {
-    "layout": "strip",
-    "size": 26,
-    "font": "JetBrainsMono Nerd Font",
+    "layout": "islands",
+    "size": 30,
+    "margin": 8,
+    "radius": 15,
+    "font": "Inter",
     "fontPx": 13,
     "bg": "#2E3440",
     "fg": "#D8DEE9",
@@ -24,7 +26,7 @@
     "line": "",
     "clockBg": "#5E81AC",
     "clockFg": "#ECEFF4",
-    "clockFormat": "ddd d MMM HH:mm",
+    "clockFormat": "HH:mm  ·  ddd d MMM",
     "zeroPad": false
   },
   "term": {
