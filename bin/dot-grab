@@ -176,6 +176,13 @@ replace=(); [ -n "$nid" ] && replace=(-r "$nid")
 
 run_yt() {
     local pl=(--no-playlist) out="$VIDEO_DIR/%(title).150B [%(id)s].%(ext)s"
+    # Model/channel pages (all of a creator's videos) go into a folder named after the uploader,
+    # falling back to the URL slug, instead of piling up loose in yt-dlp/. (13.12.2026)
+    case "$host$path" in
+        pornhub.com/model/* | pornhub.com/pornstar/* | pornhub.com/channels/* | pornhub.com/users/*)
+            local slug="${path#/*/}"; slug="${slug%%/*}"
+            out="$VIDEO_DIR/%(uploader|$slug)s/%(title).150B [%(id)s].%(ext)s" ;;
+    esac
     if [ "$playlist" -eq 1 ]; then
         pl=(--yes-playlist --ignore-errors --playlist-end "${GRAB_MAX_FILES:-300}" --download-archive "$LOG_DIR/playlist-archive.txt")
         out="$VIDEO_DIR/%(playlist_title,playlist_id|liste).100B/%(title).150B [%(id)s].%(ext)s"
@@ -202,7 +209,10 @@ run_gallery() {
         flock 9
         ns -a Grab "${replace[@]}" -p "İndiriliyor…" "$host" >/dev/null 2>&1 || true
     fi
-    timeout "$limit" gallery-dl "${cookie_args[@]}" --range "1-$max" \
+    # --no-mtime: the file date is the download time, not the post date (the
+    # Last-Modified header). Otherwise "newest first" in a file browser buries
+    # what was just downloaded among years-old posts. yt-dlp already defaults to this.
+    timeout "$limit" gallery-dl "${cookie_args[@]}" --no-mtime --range "1-$max" \
         -d "$GALLERY_DIR" "$url"
     rc=$?
     if [ $rc -eq 124 ]; then
