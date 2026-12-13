@@ -139,13 +139,10 @@ Item {
                 id: claudeRow
                 anchors.centerIn: parent
                 spacing: 4
-                Text {
-                    text: "\u{F0AE2}"
-                    font.family: strip.monoFont
-                    font.pixelSize: strip.b.fontPx + 1
+                ClaudeIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: strip.b.fontPx + 3
                     color: strip.sh.claudeMax >= 80 ? strip.b.urgent : strip.b.accent
-                    height: strip.cellH
-                    verticalAlignment: Text.AlignVCenter
                 }
                 Text {
                     text: strip.sh.claudeText("·")

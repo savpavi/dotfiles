@@ -143,12 +143,26 @@ Item {
             }
         }
 
-        Label {
+        Item {
             visible: rail.sh.claude5h >= 0
-            text: "\u{F0AE2}\n" + rail.sh.claude5h + (rail.sh.claude7d >= 0 ? "\n" + rail.sh.claude7d : "")
-            lineHeight: 0.95
-            font.pixelSize: rail.b.fontPx - 2
-            color: rail.sh.claudeMax >= 80 ? rail.b.urgent : rail.b.title
+            width: rail.width
+            height: claudeCol.implicitHeight
+            Column {
+                id: claudeCol
+                width: parent.width
+                spacing: 2
+                ClaudeIcon {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    size: rail.b.fontPx + 1
+                    color: rail.sh.claudeMax >= 80 ? rail.b.urgent : rail.b.accent
+                }
+                Label {
+                    text: rail.sh.claude5h + (rail.sh.claude7d >= 0 ? "\n" + rail.sh.claude7d : "")
+                    lineHeight: 0.95
+                    font.pixelSize: rail.b.fontPx - 2
+                    color: rail.sh.claudeMax >= 80 ? rail.b.urgent : rail.b.title
+                }
+            }
             MouseArea {
                 anchors.fill: parent
                 onClicked: rail.sh.togglePanel("claude", rail.output)

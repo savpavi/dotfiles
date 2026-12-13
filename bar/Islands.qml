@@ -204,10 +204,9 @@ Item {
                         id: claudeRow
                         height: parent.height
                         spacing: 4
-                        Label {
-                            font.family: isl.monoFont
-                            font.pixelSize: isl.b.fontPx + 1
-                            text: "\u{F0AE2}"
+                        ClaudeIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: isl.b.fontPx + 3
                             color: isl.sh.claudeMax >= 80 ? isl.b.urgent : isl.b.accent
                         }
                         Label {
