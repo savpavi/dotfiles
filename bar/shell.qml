@@ -300,7 +300,7 @@ ShellRoot {
     }
     Timer {
         id: aiTimer
-        interval: 300000; running: true; repeat: true; triggeredOnStart: true
+        interval: 300000; repeat: false
         onTriggered: root.refreshAi(false)
     }
     FileView {
@@ -404,8 +404,11 @@ ShellRoot {
         function close(): void { root.closePanel(); }
     }
 
-    // Oturum açılışında etkin temanın hareketli duvarını başlat
-    Component.onCompleted: Quickshell.execDetached([themeBin, "wall", "show"])
+    // Oturum açılışında etkin temanın hareketli duvarını ve ilk AI kota sorgusunu başlat
+    Component.onCompleted: {
+        Quickshell.execDetached([themeBin, "wall", "show"]);
+        root.refreshAi(false);
+    }
 
     Process {
         id: watcher
