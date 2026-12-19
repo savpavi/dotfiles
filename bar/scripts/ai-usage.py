@@ -703,6 +703,20 @@ def parse_antigravity_payload(data: object) -> tuple[str, list[dict[str, object]
     ordered_groups = sorted(groups, key=_group_sort_key)
     multi_group = sum(1 for g in ordered_groups if isinstance(g, dict) and isinstance(g.get("buckets"), list) and g.get("buckets")) > 1
 
+    def _bucket_sort_key(bucket: object) -> tuple[int, int]:
+        if not isinstance(bucket, dict):
+            return (9, 0)
+        raw = str(bucket.get("window") or bucket.get("label") or bucket.get("name") or "").strip().lower()
+        if raw in ("5-hour", "5_hour", "five_hour", "5h", "session"):
+            return (0, 0)
+        if raw in ("daily", "1-day", "24h", "day"):
+            return (1, 0)
+        if raw in ("weekly", "7-day", "7_day", "seven_day", "7d", "week"):
+            return (2, 0)
+        if raw in ("monthly", "30-day", "30_day", "month"):
+            return (3, 0)
+        return (4, 0)
+
     windows: list[dict[str, object]] = []
     for idx, grp in enumerate(ordered_groups):
         if not isinstance(grp, dict):
@@ -710,7 +724,7 @@ def parse_antigravity_payload(data: object) -> tuple[str, list[dict[str, object]
         buckets = grp.get("buckets")
         if isinstance(buckets, list):
             gname = _agy_group_short_name(grp)
-            for bidx, bucket in enumerate(buckets):
+            for bidx, bucket in enumerate(sorted(buckets, key=_bucket_sort_key)):
                 if not isinstance(bucket, dict):
                     continue
                 used_pct = _agy_bucket_used_pct(bucket)

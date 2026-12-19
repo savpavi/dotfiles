@@ -130,8 +130,8 @@ class ParseTests(unittest.TestCase):
                         {
                             "id": "gemini-models",
                             "buckets": [
-                                {"window": "5-hour", "remaining_fraction": 0.85, "reset_time": "2026-12-19T14:30:00Z"},
                                 {"window": "weekly", "remaining_fraction": 0.92, "reset_time": "2026-12-24T00:00:00Z"},
+                                {"window": "5-hour", "remaining_fraction": 0.85, "reset_time": "2026-12-19T14:30:00Z"},
                             ],
                         },
                     ]
