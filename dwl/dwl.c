@@ -436,6 +436,7 @@ static void rtkeyrun(const RtKey *k);
 static void rtkeywatch(void);
 static void rtruleread(void);
 static void togglebar(const Arg *arg);
+static void tileall(const Arg *arg);
 static void togglefloating(const Arg *arg);
 static void togglefullscreen(const Arg *arg);
 static void toggletag(const Arg *arg);
@@ -4149,6 +4150,30 @@ togglebar(const Arg *arg) {
 	DwlIpcOutput *ipc_output;
 	wl_list_for_each(ipc_output, &selmon->dwl_ipc_outputs, link)
 		zdwl_ipc_output_v2_send_toggle_visibility(ipc_output->resource);
+}
+
+/* savpavi: snap every visible floating window on selmon back into tiling */
+void
+tileall(const Arg *arg)
+{
+	Client *c;
+	if (!selmon)
+		return;
+	if (selmon->lt[selmon->sellt] != &layouts[0]) {
+		selmon->sellt ^= 1;
+		selmon->lt[selmon->sellt] = &layouts[0];
+		strncpy(selmon->ltsymbol, layouts[0].symbol, LENGTH(selmon->ltsymbol));
+	}
+	wl_list_for_each(c, &clients, link) {
+		if (!VISIBLEON(c, selmon) || !c->isfloating || c->isfullscreen
+				|| c->ispanel || client_is_dialog(c))
+			continue;
+		c->isfloating = 0;
+		if (client_surface(c)->mapped)
+			wlr_scene_node_reparent(&c->scene->node, layers[LyrTile]);
+	}
+	arrange(selmon);
+	printstatus();
 }
 
 void

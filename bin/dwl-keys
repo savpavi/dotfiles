@@ -28,6 +28,7 @@ FUNCS = {
     "killclient": "Pencereyi kapat",
     "zoom": "Pencereyi ana alana al",
     "togglefloating": "Pencereyi serbest/döşeli yap",
+    "tileall": "Ekrandaki tüm pencereleri döşe",
     "togglefullscreen": "Tam ekran",
     "quit": "dwl'den çık (oturumu kapat)",
     "focusmon": "Diğer ekrana odaklan",
