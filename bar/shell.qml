@@ -48,18 +48,19 @@ ShellRoot {
     readonly property string themeBin: Quickshell.shellDir + "/../bin/dwl-theme"
 
     function togglePanel(kind, screen) {
-        if (panelKind === kind && panelScreen === screen) {
+        const norm = kind === "claude" ? "ai" : kind;
+        if (panelKind === norm && panelScreen === screen) {
             closePanel();
             return;
         }
-        panelKind = kind;
+        panelKind = norm;
         panelScreen = screen;
-        if (kind === "theme") themeList.running = true;
-        if (kind === "notif") notifHistory.running = true;
-        if (kind === "drive") drivePoll.running = true;
-        if (kind === "net") netPoll.running = true;
-        if (kind === "send") phonePoll.running = true;
-        if (kind === "update" && (!updates || Date.now() / 1000 - updates.checked > 900)) checkUpdates();
+        if (norm === "theme") themeList.running = true;
+        if (norm === "notif") notifHistory.running = true;
+        if (norm === "drive") drivePoll.running = true;
+        if (norm === "net") netPoll.running = true;
+        if (norm === "send") phonePoll.running = true;
+        if (norm === "update" && (!updates || Date.now() / 1000 - updates.checked > 900)) checkUpdates();
     }
     function closePanel() { panelKind = ""; }
     function applyTheme(id) { themeRun.command = [themeBin, "apply", id]; themeRun.running = true; }
@@ -90,28 +91,70 @@ ShellRoot {
     property string kb: ""
     // Ağ: { type: "ethernet"|"wifi"|"", name, ip, tailscale }
     property var net: ({ type: "", name: "", ip: "", tailscale: "" })
-    // Claude kullanım limiti: scripts/claude-usage.sh
-    // (uç nokta sık sorulunca 429 veriyor; script 150 sn içinde önbelleği yeniden kullanır).
-    property var claude: null // { five_hour: {used_percentage, resets_at}, seven_day: {...} }
-    // Önbellek eskiyse (açılışta istek başarısız) sıfırlanma zamanı geçmiş blok %0 sayılır.
-    function claudePct(block) {
+    // Yapay zekâ sağlayıcı limitleri: scripts/ai-usage.py (Claude, Codex, Copilot, Antigravity)
+    // Her sağlayıcı ayrı önbelleklenir (150 sn); biri 429 verirse eski değerini korur.
+    property var aiProviders: []
+    property bool aiBusy: false
+    readonly property var aiBarProviders: aiProviders.filter(
+        p => p.status === "ok" && p.windows && p.windows.length > 0)
+    readonly property var aiPanelProviders: aiProviders.filter(
+        p => p.status !== "unavailable")
+    // Önbellek eskiyse (açılışta istek başarısız) sıfırlanma zamanı geçmiş pencere %0 sayılır.
+    function windowPct(block) {
         if (!block)
             return -1;
         return block.resets_at && block.resets_at * 1000 <= now.getTime() ? 0 : block.used_percentage;
     }
-    readonly property int claude5h: claude ? claudePct(claude.five_hour) : -1
-    readonly property int claude7d: claude ? claudePct(claude.seven_day) : -1
-    readonly property int claudeMax: Math.max(claude5h, claude7d)
-    // barda: "58% · 50%" (5 saatlik · haftalık); haftalık yoksa yalnız ilki
-    function claudeText(sep) {
-        return claude5h + "%" + (claude7d >= 0 ? sep + claude7d + "%" : "");
+    function providerMax(prov) {
+        if (!prov || !prov.windows || prov.windows.length === 0)
+            return -1;
+        let m = -1;
+        for (let i = 0; i < prov.windows.length; i++) {
+            const p = windowPct(prov.windows[i]);
+            if (p > m) m = p;
+        }
+        return m;
+    }
+    // Yatay barda: tek pencere "1%", iki pencere "9·49%"
+    function providerBarText(prov, sep) {
+        if (!prov || !prov.windows || prov.windows.length === 0)
+            return "";
+        const p0 = windowPct(prov.windows[0]);
+        if (prov.windows.length === 1)
+            return p0 + "%";
+        const p1 = windowPct(prov.windows[1]);
+        return p0 + sep + p1 + "%";
+    }
+    // Dikey rayda tek satır kompakt metin: "9·49" ya da "1%"
+    function providerRailText(prov) {
+        if (!prov || !prov.windows || prov.windows.length === 0)
+            return "";
+        const p0 = windowPct(prov.windows[0]);
+        if (prov.windows.length === 1)
+            return p0 + "%";
+        const p1 = windowPct(prov.windows[1]);
+        return p0 + "·" + p1;
     }
     function resetText(block) {
         if (!block || !block.resets_at)
             return "";
         const d = new Date(block.resets_at * 1000);
-        const sameDay = d.toDateString() === new Date().toDateString();
-        return Qt.locale("tr_TR").toString(d, sameDay ? "HH:mm" : "ddd HH:mm");
+        const cur = new Date();
+        const diffDays = (d.getTime() - cur.getTime()) / 86400000;
+        const loc = Qt.locale("tr_TR");
+        if (d.toDateString() === cur.toDateString())
+            return loc.toString(d, "HH:mm");
+        if (diffDays >= 0 && diffDays < 6)
+            return loc.toString(d, "ddd HH:mm");
+        return loc.toString(d, "d MMM");
+    }
+    function refreshAi(force) {
+        if (aiPoll.running)
+            return;
+        aiPoll.command = force
+            ? [Quickshell.shellDir + "/scripts/ai-usage.py", "--force"]
+            : [Quickshell.shellDir + "/scripts/ai-usage.py"];
+        aiPoll.running = true;
     }
     // Google Drive (dot-drive) ve telefona gönderme (dot-send) durumları
     readonly property string dotBin: Quickshell.shellDir + "/../bin/"
@@ -234,30 +277,31 @@ ShellRoot {
     }
 
     Process {
-        id: claudePoll
-        command: ["sh", "-c", "CACHE_FILE=\"${XDG_CACHE_HOME:-$HOME/.cache}/dwl-bar/claude-usage.json\" "
-            + "export CACHE_FILE; mkdir -p \"${CACHE_FILE%/*}\"; "
-            // Uç nokta bazen bir saat 429 veriyor; o zaman script boş döner. Göstergenin
-            // kaybolmaması için son önbelleğe düş (eski de olsa bir değer görünür).
-            // Başarısızsa çıktıya "stale" ekle; QML kısa sürede yeniden dener.
-            + "\"$1\" || { cat \"$CACHE_FILE\"; echo; echo stale; }", "claude-usage", Quickshell.shellDir + "/scripts/claude-usage.sh"]
+        id: aiPoll
+        command: [Quickshell.shellDir + "/scripts/ai-usage.py"]
+        onRunningChanged: root.aiBusy = running
         stdout: StdioCollector {
             onStreamFinished: {
-                const stale = /\nstale\s*$/.test(text);
+                let needRetry = false;
                 try {
-                    const d = JSON.parse(text.replace(/\nstale\s*$/, ""));
-                    if (d && d.five_hour) root.claude = d;
-                } catch (e) {}
-                // Açılışta ağ/token hazır olmayabilir: 5 dk yerine 30 sn sonra tekrar dene.
-                claudeTimer.interval = stale ? 30000 : 300000;
-                claudeTimer.restart();
+                    const d = JSON.parse(text);
+                    if (d && Array.isArray(d.providers)) {
+                        root.aiProviders = d.providers;
+                        needRetry = d.providers.some(p => p.stale || p.status === "error");
+                    }
+                } catch (e) {
+                    needRetry = true;
+                }
+                // Açılışta ağ/token hazır olmayabilir: sorun varsa 30 sn, yoksa 5 dk sonra dene.
+                aiTimer.interval = needRetry ? 30000 : 300000;
+                aiTimer.restart();
             }
         }
     }
     Timer {
-        id: claudeTimer
+        id: aiTimer
         interval: 300000; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: claudePoll.running = true
+        onTriggered: root.refreshAi(false)
     }
     FileView {
         path: (Quickshell.env("XDG_CACHE_HOME") || (Quickshell.env("HOME") + "/.cache")) + "/dwl-bar/updates.json"

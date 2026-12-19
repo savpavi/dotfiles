@@ -1,5 +1,5 @@
 // Düz şerit: Mürekkep, Evangelion, Monokrom, Neon, Vesper, Yosun.
-// Sadeleştirilmiş mantık: parça açıkken medya, minimal telemetri (Claude + Ses; CPU/RAM/KB
+// Sadeleştirilmiş mantık: parça açıkken medya, minimal telemetri (AI limitleri + Ses; CPU/RAM/KB
 // yük veya değişimde ya da ‹ çekmecesi açılınca), gizli SysTray ve akıllı tepsi.
 import QtQuick
 
@@ -129,33 +129,45 @@ Item {
             }
         }
 
-        // Claude kullanım limiti
+        // AI sağlayıcı kullanım limitleri
         Item {
-            visible: strip.sh.claude5h >= 0
-            width: visible ? claudeRow.implicitWidth + 16 : 0
+            visible: strip.sh.aiBarProviders.length > 0
+            width: visible ? aiRow.implicitWidth + 16 : 0
             height: strip.cellH
 
             Row {
-                id: claudeRow
+                id: aiRow
                 anchors.centerIn: parent
-                spacing: 4
-                ClaudeIcon {
-                    anchors.verticalCenter: parent.verticalCenter
-                    size: strip.b.fontPx + 3
-                    color: strip.sh.claudeMax >= 80 ? strip.b.urgent : strip.b.accent
-                }
-                Text {
-                    text: strip.sh.claudeText("·")
-                    font.family: strip.b.font
-                    font.pixelSize: strip.b.fontPx
-                    color: strip.sh.claudeMax >= 80 ? strip.b.urgent : strip.b.fg
-                    height: strip.cellH
-                    verticalAlignment: Text.AlignVCenter
+                spacing: 10
+                Repeater {
+                    model: strip.sh.aiBarProviders
+                    Row {
+                        id: provItem
+                        required property var modelData
+                        readonly property int maxPct: strip.sh.providerMax(modelData)
+                        spacing: 4
+                        ProviderIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            provider: provItem.modelData.id
+                            size: strip.b.fontPx + 2
+                            color: provItem.maxPct >= 80 ? strip.b.urgent : strip.b.accent
+                            opacity: provItem.modelData.stale ? 0.55 : 1.0
+                        }
+                        Text {
+                            text: strip.sh.providerBarText(provItem.modelData, "·")
+                            font.family: strip.b.font
+                            font.pixelSize: strip.b.fontPx
+                            color: provItem.maxPct >= 80 ? strip.b.urgent : strip.b.fg
+                            opacity: provItem.modelData.stale ? 0.65 : 1.0
+                            height: strip.cellH
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
                 }
             }
             MouseArea {
                 anchors.fill: parent
-                onClicked: strip.sh.togglePanel("claude", strip.output)
+                onClicked: strip.sh.togglePanel("ai", strip.output)
             }
         }
 

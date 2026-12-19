@@ -180,10 +180,10 @@ Item {
         y: isl.m
         spacing: 6
 
-        // 1: Telemetri kapsülü — normalken yalnız Claude + Ses; CPU/RAM/KB yükselince veya ‹ açılınca gelir
+        // 1: Telemetri kapsülü — normalken AI limitleri + Ses; CPU/RAM/KB yükselince veya ‹ açılınca gelir
         Pill {
             // telRow.implicitWidth'e bağlanmaz: gizli Row genişlik hesaplamaz, kapsül bir kez gizlenince geri gelmez
-            visible: isl.sh.claude5h >= 0 || isl.sh.hasSink || isl.drawerOpen
+            visible: isl.sh.aiBarProviders.length > 0 || isl.sh.hasSink || isl.drawerOpen
                 || isl.sh.cpu >= 75 || isl.sh.ram >= 85 || (isl.sh.kb !== "" && isl.sh.kb !== "tr")
             width: telRow.implicitWidth + 24
             clip: true
@@ -195,29 +195,42 @@ Item {
                 height: parent.height
                 spacing: 12
 
-                // Claude kullanım limiti
+                // AI sağlayıcı kullanım limitleri (Claude, Codex, Copilot, Antigravity)
                 Item {
-                    visible: isl.sh.claude5h >= 0
-                    width: visible ? claudeRow.implicitWidth : 0
+                    visible: isl.sh.aiBarProviders.length > 0
+                    width: visible ? aiRow.implicitWidth : 0
                     height: parent.height
                     Row {
-                        id: claudeRow
+                        id: aiRow
                         height: parent.height
-                        spacing: 4
-                        ClaudeIcon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            size: isl.b.fontPx + 3
-                            color: isl.sh.claudeMax >= 80 ? isl.b.urgent : isl.b.accent
-                        }
-                        Label {
-                            font.family: isl.b.font
-                            text: isl.sh.claudeText("·")
-                            color: isl.sh.claudeMax >= 80 ? isl.b.urgent : isl.b.fg
+                        spacing: 10
+                        Repeater {
+                            model: isl.sh.aiBarProviders
+                            Row {
+                                id: provItem
+                                required property var modelData
+                                readonly property int maxPct: isl.sh.providerMax(modelData)
+                                height: aiRow.height
+                                spacing: 4
+                                ProviderIcon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    provider: provItem.modelData.id
+                                    size: isl.b.fontPx + 2
+                                    color: provItem.maxPct >= 80 ? isl.b.urgent : isl.b.accent
+                                    opacity: provItem.modelData.stale ? 0.55 : 1.0
+                                }
+                                Label {
+                                    font.family: isl.b.font
+                                    text: isl.sh.providerBarText(provItem.modelData, "·")
+                                    color: provItem.maxPct >= 80 ? isl.b.urgent : isl.b.fg
+                                    opacity: provItem.modelData.stale ? 0.65 : 1.0
+                                }
+                            }
                         }
                     }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: isl.sh.togglePanel("claude", isl.output)
+                        onClicked: isl.sh.togglePanel("ai", isl.output)
                     }
                 }
 

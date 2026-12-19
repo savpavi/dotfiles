@@ -27,7 +27,8 @@ PopupWindow {
     // Açıkken boyutu değişen popup bozuk çiziliyor (dwl/wlroots); bu yüzden içerik
     // her değiştiğinde popup kapanır, yeni boyutu alır ve yeniden açılır.
     readonly property bool wanted: kind !== "" && sh.panelScreen === output
-    readonly property int wantW: kind === "notif" ? 380 : kind === "drive" || kind === "send" || kind === "net" || kind === "update" ? 320 : 260
+    readonly property int wantW: kind === "notif" ? 380
+        : kind === "drive" || kind === "send" || kind === "net" || kind === "update" || kind === "ai" ? 320 : 260
     readonly property int wantH: body.implicitHeight + 2 * pad
     property bool settled: false
     property int w: 260
@@ -233,67 +234,160 @@ PopupWindow {
                 onActivated: pop.sh.clearNotifs()
             }
 
-            // --- Claude kullanımı ---
+            // --- AI kullanımı ---
             Item {
-                visible: pop.kind === "claude"
+                visible: pop.kind === "ai"
                 width: body.width
                 height: pop.rowH
                 Label {
                     anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                    text: "Claude kullanımı"
+                    text: "AI kullanımı"
                     font.bold: true
+                }
+                Label {
+                    anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    color: pop.m.match
+                    text: pop.sh.aiBusy ? "yenileniyor…"
+                        : pop.sh.aiBarProviders.length > 0 ? pop.sh.aiBarProviders.length + " aktif" : ""
                 }
             }
             Repeater {
-                model: pop.kind === "claude" && pop.sh.claude ? [
-                    { label: "5 saatlik", block: pop.sh.claude.five_hour },
-                    { label: "7 günlük", block: pop.sh.claude.seven_day }
-                ].filter(r => r.block) : []
-                Item {
-                    id: lim
+                model: pop.kind === "ai" ? pop.sh.aiPanelProviders : []
+                Column {
+                    id: aiProv
                     required property var modelData
+                    required property int index
+                    readonly property int maxPct: pop.sh.providerMax(modelData)
                     width: body.width
-                    height: 46
-                    Label {
-                        id: limName
-                        x: 8; y: 4
-                        text: lim.modelData.label
-                    }
-                    Label {
-                        anchors { right: parent.right; rightMargin: 8 }
-                        y: 4
-                        text: "%" + lim.modelData.block.used_percentage
-                        font.bold: true
-                        color: lim.modelData.block.used_percentage >= 80 ? pop.m.match : pop.m.text
-                    }
-                    Rectangle {
-                        x: 8; y: 25
-                        width: parent.width - 16; height: 4
-                        color: "transparent"
-                        border.width: 1
-                        border.color: pop.m.border
-                        Rectangle {
-                            width: parent.width * Math.min(100, lim.modelData.block.used_percentage) / 100
-                            height: parent.height
-                            color: lim.modelData.block.used_percentage >= 80 ? pop.m.match : pop.m.text
+                    spacing: 2
+
+                    Rule { visible: aiProv.index > 0 }
+
+                    Item {
+                        width: aiProv.width
+                        height: 26
+                        ProviderIcon {
+                            id: provIco
+                            anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                            provider: aiProv.modelData.id
+                            size: 13
+                            color: aiProv.maxPct >= 80 ? pop.m.match : pop.m.text
+                            opacity: aiProv.modelData.status === "ok" && !aiProv.modelData.stale ? 1.0 : 0.65
+                        }
+                        Label {
+                            anchors { left: provIco.right; leftMargin: 6; right: provMeta.left; rightMargin: 6
+                                      verticalCenter: parent.verticalCenter }
+                            text: aiProv.modelData.name
+                            font.bold: true
+                            opacity: aiProv.modelData.status === "ok" ? 1.0 : 0.7
+                        }
+                        Label {
+                            id: provMeta
+                            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            font.pixelSize: 11
+                            color: aiProv.modelData.stale || aiProv.modelData.status === "error" ? pop.m.match : pop.m.text
+                            opacity: aiProv.modelData.stale || aiProv.modelData.status === "error" ? 1.0 : 0.65
+                            text: aiProv.modelData.stale ? "eski veri"
+                                : aiProv.modelData.status === "unauthenticated"
+                                    ? (aiProv.modelData.hint || "oturum yok")
+                                : aiProv.modelData.status === "error" ? "hata"
+                                : (aiProv.modelData.plan || "")
                         }
                     }
+
+                    Repeater {
+                        model: aiProv.modelData.status === "ok" ? (aiProv.modelData.windows || []) : []
+                        Item {
+                            id: lim
+                            required property var modelData
+                            readonly property int pct: pop.sh.windowPct(modelData)
+                            readonly property string resetStr: pop.sh.resetText(modelData)
+                            readonly property string detailStr: modelData.detail || ""
+                            readonly property bool hasFooter: resetStr !== "" || detailStr !== ""
+                            width: aiProv.width
+                            height: hasFooter ? 44 : 30
+
+                            Label {
+                                x: 8; y: 2
+                                font.pixelSize: 12
+                                text: lim.modelData.label
+                                opacity: 0.9
+                            }
+                            Label {
+                                anchors { right: parent.right; rightMargin: 8 }
+                                y: 2
+                                font.pixelSize: 12
+                                text: "%" + lim.pct
+                                font.bold: true
+                                color: lim.pct >= 80 ? pop.m.match : pop.m.text
+                            }
+                            Rectangle {
+                                x: 8; y: 21
+                                width: parent.width - 16; height: 4
+                                color: "transparent"
+                                border.width: 1
+                                border.color: pop.m.border
+                                Rectangle {
+                                    width: parent.width * Math.min(100, lim.pct) / 100
+                                    height: parent.height
+                                    color: lim.pct >= 80 ? pop.m.match : pop.m.text
+                                }
+                            }
+                            Label {
+                                visible: lim.resetStr !== ""
+                                x: 8; y: 28
+                                font.pixelSize: 11
+                                opacity: 0.7
+                                text: "sıfırlanma: " + lim.resetStr
+                            }
+                            Label {
+                                visible: lim.detailStr !== ""
+                                anchors { right: parent.right; rightMargin: 8 }
+                                y: 28
+                                font.pixelSize: 11
+                                opacity: 0.7
+                                text: lim.detailStr
+                            }
+                        }
+                    }
+
                     Label {
-                        x: 8; y: 31
+                        visible: aiProv.modelData.status === "unauthenticated"
+                        width: aiProv.width
+                        height: 20
+                        leftPadding: 8
+                        verticalAlignment: Text.AlignVCenter
                         font.pixelSize: 11
-                        opacity: 0.7
-                        text: "sıfırlanma: " + pop.sh.resetText(lim.modelData.block)
+                        opacity: 0.6
+                        text: "Oturum açılmadı"
+                    }
+                    Label {
+                        visible: aiProv.modelData.status === "error"
+                        width: aiProv.width
+                        height: 20
+                        leftPadding: 8
+                        verticalAlignment: Text.AlignVCenter
+                        font.pixelSize: 11
+                        color: pop.m.match
+                        text: "Veri alınamadı"
                     }
                 }
             }
             Label {
-                visible: pop.kind === "claude" && !pop.sh.claude
+                visible: pop.kind === "ai" && pop.sh.aiPanelProviders.length === 0
                 width: body.width
                 height: pop.rowH
                 leftPadding: 8
                 verticalAlignment: Text.AlignVCenter
-                text: "Veri alınamadı"
+                text: "Yapılandırılmış sağlayıcı yok"
                 opacity: 0.6
+            }
+            Rule { visible: pop.kind === "ai" }
+            Entry {
+                visible: pop.kind === "ai"
+                text: "Şimdi yenile"
+                hint: pop.sh.aiBusy ? "…" : ""
+                onActivated: pop.sh.refreshAi(true)
             }
 
             // --- Ağ ---

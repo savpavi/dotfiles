@@ -1,5 +1,5 @@
 // Solda dikey ray: Fener, Kar, Rosé Pine.
-// Sadeleştirilmiş mantık: parça açıkken medya, minimal telemetri (Claude + Ses; CPU/RAM/KB
+// Sadeleştirilmiş mantık: parça açıkken medya, minimal telemetri (AI limitleri + Ses; CPU/RAM/KB
 // yük veya değişimde ya da çekmece açılınca), gizli SysTray ve akıllı tepsi.
 import QtQuick
 
@@ -144,28 +144,41 @@ Item {
         }
 
         Item {
-            visible: rail.sh.claude5h >= 0
+            visible: rail.sh.aiBarProviders.length > 0
             width: rail.width
-            height: claudeCol.implicitHeight
+            height: visible ? aiCol.implicitHeight : 0
             Column {
-                id: claudeCol
+                id: aiCol
                 width: parent.width
-                spacing: 2
-                ClaudeIcon {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    size: rail.b.fontPx + 1
-                    color: rail.sh.claudeMax >= 80 ? rail.b.urgent : rail.b.accent
-                }
-                Label {
-                    text: rail.sh.claude5h + (rail.sh.claude7d >= 0 ? "\n" + rail.sh.claude7d : "")
-                    lineHeight: 0.95
-                    font.pixelSize: rail.b.fontPx - 2
-                    color: rail.sh.claudeMax >= 80 ? rail.b.urgent : rail.b.title
+                spacing: 6
+                Repeater {
+                    model: rail.sh.aiBarProviders
+                    Column {
+                        id: provCol
+                        required property var modelData
+                        readonly property int maxPct: rail.sh.providerMax(modelData)
+                        width: aiCol.width
+                        spacing: 2
+                        ProviderIcon {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            provider: provCol.modelData.id
+                            size: rail.b.fontPx + 1
+                            color: provCol.maxPct >= 80 ? rail.b.urgent : rail.b.accent
+                            opacity: provCol.modelData.stale ? 0.55 : 1.0
+                        }
+                        Label {
+                            text: rail.sh.providerRailText(provCol.modelData)
+                            lineHeight: 0.95
+                            font.pixelSize: rail.b.fontPx - 2
+                            color: provCol.maxPct >= 80 ? rail.b.urgent : rail.b.title
+                            opacity: provCol.modelData.stale ? 0.65 : 1.0
+                        }
+                    }
                 }
             }
             MouseArea {
                 anchors.fill: parent
-                onClicked: rail.sh.togglePanel("claude", rail.output)
+                onClicked: rail.sh.togglePanel("ai", rail.output)
             }
         }
         Label {
